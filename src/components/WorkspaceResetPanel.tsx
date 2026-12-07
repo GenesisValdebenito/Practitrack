@@ -27,7 +27,13 @@ const DESCRIPTION: Record<TableName, string> = {
 }
 const panel = 'rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5'
 
-export default function WorkspaceResetPanel({ activePracticeId }: { activePracticeId: string | null }) {
+export default function WorkspaceResetPanel({
+  activePracticeId, allowDelete = false, onPracticeDeleted,
+}: {
+  activePracticeId: string | null
+  allowDelete?: boolean
+  onPracticeDeleted?: () => void
+}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -37,6 +43,7 @@ export default function WorkspaceResetPanel({ activePracticeId }: { activePracti
   const [confirmation, setConfirmation] = useState('')
   const [acknowledged, setAcknowledged] = useState(false)
   const [resetFinished, setResetFinished] = useState(false)
+  const [deleteConfirmation, setDeleteConfirmation] = useState('')
 
   const ownPractice = async () => {
     if (!activePracticeId) throw new Error('Selecciona una práctica para continuar.')
@@ -225,6 +232,26 @@ export default function WorkspaceResetPanel({ activePracticeId }: { activePracti
     finally { setBusy(false) }
   }
 
+  const deletePractice = async () => {
+    if (!allowDelete || !canReset || !verified || deleteConfirmation !== verified.practice_name) return
+    if (!window.confirm('Se eliminará definitivamente la práctica «' + verified.practice_name + '», incluyendo sus registros. Este proceso no se puede deshacer desde esta pantalla. ¿Continuar?')) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const { error } = await supabase.rpc('delete_practice_after_backup', {
+        p_practice_id: verified.practice_id,
+        p_practice_name: verified.practice_name,
+        p_expected_counts: verified.counts,
+      })
+      if (error) throw error
+      window.dispatchEvent(new Event(LOGS_CHANGED_EVENT))
+      onPracticeDeleted?.()
+      setResetFinished(true)
+      setNotice('Práctica eliminada. Conserva el respaldo Excel descargado.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo eliminar la práctica.')
+    } finally { setBusy(false) }
+  }
+
   const restore = async () => {
     if (!verified || busy || !activePracticeId) return
     if (!window.confirm('Se restaurarán los registros del respaldo verificado. Se conservarán los identificadores originales. ¿Continuar?')) return
@@ -274,7 +301,7 @@ export default function WorkspaceResetPanel({ activePracticeId }: { activePracti
   }
 
   return <section className={panel + ' space-y-4'}>
-    <h2 className="text-base font-semibold">Restablecer espacio de práctica</h2>
+    <h2 className="text-base font-semibold">Respaldo y restablecimiento</h2>
     <p className="text-sm text-[var(--text-secondary)]">
       Elimina los registros de la práctica actual, sin eliminar la cuenta ni la práctica.
       Antes es obligatorio descargar y verificar un respaldo Excel completo.
@@ -313,6 +340,26 @@ export default function WorkspaceResetPanel({ activePracticeId }: { activePracti
       <button type="button" disabled={!verified || busy} className="btn-ghost border border-[var(--border-soft)]"
         onClick={() => void restore()}>Restaurar desde respaldo Excel</button>
     </div>
+    {allowDelete && (
+      <div className="mt-5 space-y-3 rounded-xl border border-red-500/30 p-4">
+        <h3 className="text-sm font-semibold text-red-600">Eliminar práctica definitivamente</h3>
+        <p className="text-xs text-[var(--text-secondary)]">
+          A diferencia de restablecer, esta opción elimina también la ficha de la práctica.
+          Requiere el respaldo Excel descargado y verificado. El archivo no recrea automáticamente
+          una práctica eliminada, por lo que debes conservarlo y solicitar una recuperación asistida si fuese necesaria.
+        </p>
+        <label className="block text-sm">Escribe de nuevo el nombre de la práctica para eliminarla
+          <input className="input-base mt-1 w-full" value={deleteConfirmation}
+            onChange={event => setDeleteConfirmation(event.target.value)}
+            placeholder={name || 'Nombre exacto'} />
+        </label>
+        <button type="button" disabled={!canReset || resetFinished || deleteConfirmation !== name}
+          onClick={() => void deletePractice()}
+          className="min-h-11 rounded-lg border border-red-500/60 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40">
+          Eliminar esta práctica
+        </button>
+      </div>
+    )}
     {notice && <p role="status" className="text-sm text-green-600">{notice}</p>}
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     <p className="text-xs text-[var(--text-secondary)]">

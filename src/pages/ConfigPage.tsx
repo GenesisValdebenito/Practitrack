@@ -1,9 +1,6 @@
-import { useOutletContext } from 'react-router-dom'
 import AppearancePanel from '../components/AppearancePanel'
-import WorkspaceResetPanel from '../components/WorkspaceResetPanel'
 
 export default function ConfigPage() {
-    const { activePracticeId } = useOutletContext<{ activePracticeId: string | null }>()
     
     return (
         <div className="animate-fade-in text-[var(--text-primary)] pb-12">
@@ -70,9 +67,6 @@ export default function ConfigPage() {
                         <AppearancePanel />
                     </div>
                 </div>
-            </div>
-            <div className="mt-8">
-                <WorkspaceResetPanel activePracticeId={activePracticeId} />
             </div>
         </div>
     )

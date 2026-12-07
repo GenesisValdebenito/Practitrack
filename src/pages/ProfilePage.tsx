@@ -1,5 +1,8 @@
 
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { CalendarDays, ChevronRight, GraduationCap, ShieldAlert, Building2, BriefcaseBusiness } from 'lucide-react'
+import WorkspaceResetPanel from '../components/WorkspaceResetPanel'
 import { useOutletContext } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import type { Profile, Practice } from '../lib/utils'
@@ -81,7 +84,12 @@ export default function ProfilePage() {
         refresh: () => void
     }>()
 
-    const activePractice = practices.find((practice) => practice.id === activePracticeId)
+    const [managedPracticeId, setManagedPracticeId] = useState(activePracticeId)
+    const activePractice = practices.find((practice) => practice.id === managedPracticeId)
+    const currentPractice = practices.find((practice) => practice.id === activePracticeId)
+    useEffect(() => {
+        if (!practices.some(practice => practice.id === managedPracticeId)) setManagedPracticeId(activePracticeId)
+    }, [practices, activePracticeId, managedPracticeId])
 
     const [savingProfile, setSavingProfile] = useState(false)
     const [savingPractice, setSavingPractice] = useState(false)
@@ -241,13 +249,54 @@ export default function ProfilePage() {
 
     return (
         <div className="animate-fade-in text-[var(--text-primary)] pb-12 space-y-6">
-            <h1 className="text-2xl font-semibold pl-1">Perfil</h1>
+            <header className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[var(--text-secondary)]">Tu espacio personal</p>
+                    <h1 className="mt-1 text-2xl font-semibold">Perfil y prácticas</h1>
+                    <p className="mt-2 max-w-2xl text-sm text-[var(--text-secondary)]">
+                        Consulta las prácticas asociadas a tu cuenta, edita sus datos y administra cada espacio por separado.
+                    </p>
+                </div>
+                <Link to="/seleccionar-practica" className="btn-ghost border border-[var(--border-soft)]">
+                    Administrar selección <ChevronRight size={16} className="inline" />
+                </Link>
+            </header>
 
             {error && (
                 <div role="alert" className="rounded-lg border border-red-300 bg-red-50 text-red-700 p-3 text-sm">
                     {error}
                 </div>
             )}
+
+            <section className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 className="text-base font-semibold">Mis prácticas</h2>
+                        <p className="text-xs text-[var(--text-secondary)]">{practices.length} prácticas asociadas a tu cuenta</p>
+                    </div>
+                    <span className="rounded-full border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-3 py-1 text-xs">
+                        En uso: {currentPractice?.name || 'Ninguna'}
+                    </span>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {practices.map(practice => (
+                        <button type="button" key={practice.id}
+                            onClick={() => { setManagedPracticeId(practice.id); setError(''); setSaved('') }}
+                            aria-pressed={managedPracticeId === practice.id}
+                            className={`min-h-[148px] rounded-xl border p-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${managedPracticeId === practice.id ? 'border-brand-600 bg-[var(--bg-subtle)]' : 'border-[var(--border-soft)] bg-[var(--bg-card)]'}`}>
+                            <div className="flex items-start justify-between gap-2">
+                                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--bg-subtle)]"><BriefcaseBusiness size={19} /></span>
+                                {practice.id === activePracticeId && <span className="rounded-full bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white">En uso</span>}
+                            </div>
+                            <h3 className="mt-3 truncate font-semibold" title={practice.name}>{practice.name}</h3>
+                            <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-[var(--text-secondary)]"><GraduationCap size={14} />{practice.career || 'Carrera sin registrar'}</p>
+                            <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-[var(--text-secondary)]"><Building2 size={14} />{practice.company || practice.institution || 'Institución sin registrar'}</p>
+                            <p className="mt-3 text-xs font-medium text-brand-600">{managedPracticeId === practice.id ? 'Seleccionada para administrar' : 'Administrar esta práctica'}</p>
+                        </button>
+                    ))}
+                    {practices.length === 0 && <div className="rounded-xl border border-[var(--border-soft)] p-5 text-sm text-[var(--text-secondary)]">No hay prácticas asociadas a esta cuenta.</div>}
+                </div>
+            </section>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <section className="bg-[var(--bg-card)] border border-[var(--border-strong)] rounded-lg p-5 space-y-5">
@@ -297,7 +346,7 @@ export default function ProfilePage() {
                 <section className="bg-[var(--bg-card)] border border-[var(--border-strong)] rounded-lg p-5">
                     <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
                         <h2 className="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
-                            Práctica activa
+                            Datos de la práctica seleccionada
                         </h2>
                         <span className="text-xs bg-[var(--bg-subtle)] px-2 py-1 rounded border border-[var(--border-strong)]">
                             {activePractice?.name || 'Ninguna'}
@@ -481,6 +530,19 @@ export default function ProfilePage() {
                     )}
                 </section>
             </div>
+            {activePractice && (
+                <section className="space-y-3">
+                    <div className="flex items-center gap-2">
+                        <ShieldAlert size={18} className="text-[var(--text-secondary)]" />
+                        <div>
+                            <h2 className="font-semibold">Administración y seguridad</h2>
+                            <p className="text-xs text-[var(--text-secondary)]">Acciones exclusivas para: {activePractice.name}</p>
+                        </div>
+                    </div>
+                    <WorkspaceResetPanel key={activePractice.id} activePracticeId={activePractice.id}
+                        allowDelete onPracticeDeleted={() => { setManagedPracticeId(''); refresh() }} />
+                </section>
+            )}
         </div>
     )
 }
