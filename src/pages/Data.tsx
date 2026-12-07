@@ -8,7 +8,6 @@ import { useProfile } from '../hooks/useProfile'
 import { LOGS_CHANGED_EVENT, OPEN_QUICKLOG_EVENT } from '../components/QuickLogWidget'
 import TaskTrash from '../components/TaskTrash'
 import DataImporter from '../components/DataImporter'
-import ConnectedWorkView from '../components/ConnectedWorkView'
 
 type DataProps = {
     activePracticeId: string | null
@@ -65,7 +64,7 @@ export default function Data({ activePracticeId }: DataProps) {
     const [showTrash, setShowTrash] = useState(false)
     const [loadError, setLoadError] = useState('')
     const [reloadKey, setReloadKey] = useState(0)
-    const [view, setView] = useState<'bitacora' | 'trabajo' | 'importar'>('bitacora')
+    const [view, setView] = useState<'bitacora' | 'importar'>('bitacora')
 
     useEffect(() => {
         let cancelled = false
@@ -439,7 +438,6 @@ export default function Data({ activePracticeId }: DataProps) {
             >
                 {([
                     ['bitacora', 'Bitácora · Horas reales'],
-                    ['trabajo', 'Trabajo organizado'],
                     ['importar', 'Importar datos'],
                 ] as const).map(([id, label]) => (
                     <button
@@ -456,8 +454,6 @@ export default function Data({ activePracticeId }: DataProps) {
                     </button>
                 ))}
             </nav>
-
-            {view === 'trabajo' && <ConnectedWorkView activePracticeId={activePracticeId} />}
 
             {view === 'bitacora' && (
                 <>
