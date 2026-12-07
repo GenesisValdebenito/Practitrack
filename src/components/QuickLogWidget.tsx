@@ -124,9 +124,10 @@ export default function QuickLogWidget({ activePracticeId }: { activePracticeId?
 }
 let linkedActivityId: string | null = activityId || null
 let linkedTaskId: string | null = taskId || null
+let taskActivitySuggestion = ''
 if (linkedTaskId) {
     const { data: selected, error: taskError } = await supabase.from('tasks')
-        .select('id,activity_id').eq('id', linkedTaskId)
+        .select('id,title,activity_id').eq('id', linkedTaskId)
         .eq('user_id', user.id).eq('practice_id', activePracticeId)
         .is('deleted_at', null).maybeSingle()
     if (taskError || !selected) {
@@ -134,9 +135,10 @@ if (linkedTaskId) {
         return setError(taskError?.message ?? 'La tarea no pertenece a esta práctica.')
     }
     linkedActivityId = selected.activity_id ?? null
+    taskActivitySuggestion = selected.title ?? ''
 }
-// Solo crear una actividad cuando el usuario escribe expresamente su nombre.
-const title = newActivity.trim()
+// Si no hay actividad, usar el nombre de la tarea o la descripción registrada.
+const title = newActivity.trim() || (linkedActivityId ? '' : taskActivitySuggestion) || form.task_description.trim()
 if (title && !linkedActivityId) {
     const key = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('es')
     const { data: existing, error: checkError } = await supabase.from('activities')
@@ -284,7 +286,7 @@ const { error } = await supabase.from('work_logs').insert({
                                 disabled={Boolean(activityId) || Boolean(taskId && tasks.find(t => t.id === taskId)?.activity_id)}
                                 placeholder="Nombre de la actividad (opcional)" />
                         </label>
-                        <p className="text-xs text-[var(--text-secondary)]">Al guardar, la actividad aparecerá también en Tareas y Datos. Si existe un nombre igual, podrás decidir qué hacer.</p>
+                        <p className="text-xs text-[var(--text-secondary)]">Cada registro se asociará a una actividad. Si no eliges una, se utilizará el nombre de la tarea o la descripción. Los vínculos aparecerán en Tareas y Datos.</p>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
