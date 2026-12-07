@@ -7,7 +7,6 @@ import { LOGS_CHANGED_EVENT } from '../components/QuickLogWidget'
 import TaskTrash from '../components/TaskTrash'
 import DataImporter from '../components/DataImporter'
 import ConnectedWorkView from '../components/ConnectedWorkView'
-import WorkLogReconciler from '../components/WorkLogReconciler'
 
 type DataProps = {
     activePracticeId: string | null
@@ -113,6 +112,12 @@ export default function Data({ activePracticeId }: DataProps) {
             cancelled = true
         }
     }, [activePracticeId, reloadKey])
+
+    useEffect(() => {
+        const onChange = () => setReloadKey(value => value + 1)
+        window.addEventListener(LOGS_CHANGED_EVENT, onChange)
+        return () => window.removeEventListener(LOGS_CHANGED_EVENT, onChange)
+    }, [])
 
     // Guardar edición
     const handleSaveEdit = async (e: React.FormEvent) => {
@@ -417,7 +422,7 @@ export default function Data({ activePracticeId }: DataProps) {
                 ))}
             </nav>
 
-            {view === 'trabajo' && <><ConnectedWorkView activePracticeId={activePracticeId} /><WorkLogReconciler activePracticeId={activePracticeId} /></>}
+            {view === 'trabajo' && <ConnectedWorkView activePracticeId={activePracticeId} />}
 
             {view === 'bitacora' && (
                 <>
