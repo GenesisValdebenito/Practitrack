@@ -407,13 +407,15 @@ export default function ProfilePage() {
                                 </div>
                             </div>
 
-                            <div className="border-t border-[var(--border-strong)] pt-5 space-y-4">
-                                <div>
-                                    <h3 className="font-semibold text-sm">Configuración de pago</h3>
-                                    <p className="text-xs text-[var(--text-muted)] mt-1">
-                                        Define el monto y la frecuencia de pago acordados para esta práctica.
-                                    </p>
-                                </div>
+                            <details className="group rounded-xl border border-[var(--border-soft)]">
+                                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600">
+                                    <span>
+                                        <span className="block text-sm font-semibold">Condiciones de pago</span>
+                                        <span className="mt-0.5 block text-xs text-[var(--text-secondary)]">{practiceForm.payment_enabled ? 'Pago configurado · ver o editar' : 'Sin pagos configurados'}</span>
+                                    </span>
+                                    <ChevronRight size={17} className="transition-transform group-open:rotate-90" />
+                                </summary>
+                                <div className="space-y-4 border-t border-[var(--border-soft)] p-4">
 
                                 <label className="flex items-center gap-3 text-sm">
                                     <input type="checkbox" checked={practiceForm.payment_enabled}
@@ -510,9 +512,9 @@ export default function ProfilePage() {
                                         </div>
                                     </div>
                                 )}
-                            </div>
+                            </div></details>
 
-                            <div className="flex flex-wrap justify-between items-center gap-3 pt-2">
+                            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--border-soft)] pt-4">
                                 <span className="text-xs text-brand-500">{saved === 'practice' ? '✓ Guardado' : ''}</span>
                                 <button type="submit" disabled={savingPractice}
                                     className="btn-primary min-h-11 disabled:opacity-50">

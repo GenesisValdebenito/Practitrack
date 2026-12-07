@@ -35,6 +35,7 @@ export default function WorkspaceResetPanel({
   onPracticeDeleted?: () => void
 }) {
   const [busy, setBusy] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [downloaded, setDownloaded] = useState<Backup | null>(null)
@@ -300,12 +301,18 @@ export default function WorkspaceResetPanel({
     } finally { setBusy(false) }
   }
 
-  return <section className={panel + ' space-y-4'}>
-    <h2 className="text-base font-semibold">Respaldo y restablecimiento</h2>
-    <p className="text-sm text-[var(--text-secondary)]">
-      Elimina los registros de la práctica actual, sin eliminar la cuenta ni la práctica.
-      Antes es obligatorio descargar y verificar un respaldo Excel completo.
-    </p>
+  return <section className={panel}>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 className="text-sm font-semibold">Respaldo y recuperación</h3>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">Una copia de seguridad protege los datos antes de cualquier eliminación.</p>
+      </div>
+      <button type="button" className="btn-ghost min-h-11 border border-[var(--border-soft)]"
+        aria-expanded={advancedOpen} aria-controls="practice-safety-controls" onClick={() => setAdvancedOpen(value => !value)}>
+        {advancedOpen ? 'Cerrar opciones' : 'Abrir opciones'}
+      </button>
+    </div>
+    {advancedOpen && <div id="practice-safety-controls" className="mt-4 space-y-4 border-t border-[var(--border-soft)] pt-4">
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" className="btn-primary" disabled={busy || !activePracticeId} onClick={() => void download()}>
         1. Descargar respaldo Excel
@@ -366,5 +373,6 @@ export default function WorkspaceResetPanel({
       Las imágenes externas de Pizarra no se incluyen; cuando existan, el restablecimiento se bloquea.
       La recuperación solo se admite para la misma cuenta y práctica.
     </p>
+    </div>}
   </section>
 }
