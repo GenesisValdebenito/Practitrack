@@ -344,7 +344,7 @@ export async function applyImport(
               if (activity) activityId = activity.id
               else {
                 const created = await writeRow('activities', undefined, {
-                  title: v.activity.trim(), activity_date: v.due_date || new Date().toISOString().slice(0,10),
+                  title: v.activity.trim(), activity_date: null,
                 }, true)
                 activityId = created.id
                 activities.set(normalizeLabel(v.activity), { id: activityId, title: v.activity.trim() })
