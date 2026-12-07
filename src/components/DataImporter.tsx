@@ -38,6 +38,7 @@ export default function DataImporter({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [importing, setImporting] = useState(false)
+  const [duplicateMode, setDuplicateMode] = useState<'skip' | 'replace' | 'edit'>('skip')
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null)
   const [practices, setPractices] = useState<{ id: string; name: string }[]>([])
   const [targetPracticeId, setTargetPracticeId] = useState<string | null>(
@@ -115,6 +116,7 @@ export default function DataImporter({
       const result = await applyImport(
         validRows,
         needsDestination ? targetPracticeId : null,
+        duplicateMode === 'replace' ? 'replace' : 'skip',
       )
       setOutcome(result)
       setStep('result')
@@ -599,13 +601,23 @@ export default function DataImporter({
                 </p>
               )}
 
+              <fieldset className="space-y-2 rounded-xl border border-[var(--border-soft)] p-4">
+                <legend className="px-1 text-sm font-semibold">Si un registro ya existe, ¿qué deseas hacer?</legend>
+                {([
+                  ['skip', 'Omitir: conservar el registro existente'],
+                  ['replace', 'Reemplazar: actualizar con los datos del Excel'],
+                  ['edit', 'Editar: volver a revisión y modificar filas antes de continuar'],
+                ] as const).map(([value, label]) => (
+                  <label key={value} className="flex min-h-10 items-center gap-2 text-sm">
+                    <input type="radio" checked={duplicateMode === value} onChange={() => setDuplicateMode(value)} />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
               <p className="text-sm text-[var(--text-secondary)]">
-                Al importar, los registros nuevos se crean y los que ya
-                existen (mismo nombre o fecha dentro de tu cuenta) se
-                actualizan con los valores del archivo. Los campos
-                vacíos no borran información existente.
-                {needsDestination &&
-                  ' El destino (práctica) se te preguntará al confirmar.'}
+                No se crearán duplicados cuando coincida la clave natural.
+                Los campos vacíos no borran información existente.
+                {needsDestination && ' El destino se selecciona al confirmar.'}
               </p>
 
               <div className="flex flex-wrap gap-2">
@@ -632,7 +644,8 @@ export default function DataImporter({
                   disabled={
                     validRows.length === 0 ||
                     missingDestination ||
-                    importing
+                    importing ||
+                    duplicateMode === 'edit'
                   }
                   onClick={() => confirmRef.current?.showModal()}
                 >
@@ -652,6 +665,7 @@ export default function DataImporter({
                 {[
                   ['Creados', outcome.created],
                   ['Actualizados', outcome.updated],
+                  ['Omitidos', outcome.skipped],
                   ['Con errores', outcome.failed],
                 ].map(([label, value]) => (
                   <div key={label} className={`${panel} p-4`}>
