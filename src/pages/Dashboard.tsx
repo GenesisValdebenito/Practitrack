@@ -654,7 +654,7 @@ export default function Dashboard({
               Épicas, actividades y tareas de la práctica seleccionada.
             </p>
           </div>
-          <a href="/tasks" className="btn-ghost border border-[var(--border-soft)] text-sm">
+          <a href="/tareas" className="btn-ghost border border-[var(--border-soft)] text-sm">
             Abrir tareas
           </a>
         </div>
