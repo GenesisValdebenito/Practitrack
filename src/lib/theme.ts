@@ -139,9 +139,13 @@ export function getStoredContentWidth(): ContentWidth {
 export function initTheme() {
     applyColorTheme(getStoredColor())
     applyThemeMode(getStoredMode())
-    applyFont(getStoredFont())
-    applyFontSize(getStoredFontSize())
-    applyContentWidth(getStoredContentWidth())
+    // La interfaz utiliza una sola fuente y un ancho fijo, sin preferencias heredadas.
+    localStorage.removeItem(STORAGE_KEYS.font)
+    localStorage.removeItem(STORAGE_KEYS.size)
+    localStorage.removeItem(STORAGE_KEYS.width)
+    document.documentElement.style.removeProperty('--app-font')
+    document.documentElement.style.removeProperty('--app-font-size')
+    document.documentElement.style.removeProperty('--app-content-width')
 
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     mq.addEventListener('change', () => {
@@ -159,9 +163,7 @@ export function applyAllPreferences(prefs: {
 }) {
     if (prefs.mode) applyThemeMode(prefs.mode)
     if (prefs.color) applyColorTheme(prefs.color)
-    if (prefs.font) applyFont(prefs.font)
-    if (prefs.size) applyFontSize(prefs.size)
-    if (prefs.width) applyContentWidth(prefs.width)
+    // Se ignoran preferencias antiguas de fuente, tamaño y ancho.
 }
 
 /** Aplica el tema por defecto (naranja claro) sin tocar el resto de preferencias. */
@@ -213,8 +215,8 @@ export function resetTheme() {
     localStorage.removeItem(STORAGE_KEYS.size)
     localStorage.removeItem(STORAGE_KEYS.width)
     applyDefaultTheme()
-    applyFont('inter')
-    applyFontSize('medium')
-    applyContentWidth('medium')
+    document.documentElement.style.removeProperty('--app-font')
+    document.documentElement.style.removeProperty('--app-font-size')
+    document.documentElement.style.removeProperty('--app-content-width')
     void document.documentElement.offsetHeight
 }
