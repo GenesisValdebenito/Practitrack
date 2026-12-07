@@ -222,7 +222,7 @@ export default function WorkspaceResetPanel({
         JSON.stringify(snapshot.tables) === JSON.stringify(downloaded.tables)) {
         setNotice('Respaldo verificado: los registros coinciden con el archivo descargado.')
       } else {
-        setNotice('Archivo válido para restauración. Para restablecer, genera y vuelve a cargar un respaldo de esta sesión.')
+        setNotice('Archivo válido para restauración. No es obligatorio subir una copia para reiniciar o eliminar.')
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo verificar el Excel.') }
     finally { setBusy(false) }
