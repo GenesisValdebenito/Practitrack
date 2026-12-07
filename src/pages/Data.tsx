@@ -7,6 +7,7 @@ import { LOGS_CHANGED_EVENT } from '../components/QuickLogWidget'
 import TaskTrash from '../components/TaskTrash'
 import DataImporter from '../components/DataImporter'
 import ConnectedWorkView from '../components/ConnectedWorkView'
+import WorkLogReconciler from '../components/WorkLogReconciler'
 
 type DataProps = {
     activePracticeId: string | null
@@ -416,7 +417,7 @@ export default function Data({ activePracticeId }: DataProps) {
                 ))}
             </nav>
 
-            {view === 'trabajo' && <ConnectedWorkView activePracticeId={activePracticeId} />}
+            {view === 'trabajo' && <><ConnectedWorkView activePracticeId={activePracticeId} /><WorkLogReconciler activePracticeId={activePracticeId} /></>}
 
             {view === 'bitacora' && (
                 <>
