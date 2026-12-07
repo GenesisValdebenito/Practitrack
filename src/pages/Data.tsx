@@ -6,6 +6,7 @@ import { useProfile } from '../hooks/useProfile'
 import { LOGS_CHANGED_EVENT } from '../components/QuickLogWidget'
 import TaskTrash from '../components/TaskTrash'
 import DataImporter from '../components/DataImporter'
+import ConnectedWorkView from '../components/ConnectedWorkView'
 
 type DataProps = {
     activePracticeId: string | null
@@ -54,7 +55,7 @@ export default function Data({ activePracticeId }: DataProps) {
     const [showTrash, setShowTrash] = useState(false)
     const [loadError, setLoadError] = useState('')
     const [reloadKey, setReloadKey] = useState(0)
-    const [view, setView] = useState<'bitacora' | 'importar'>('bitacora')
+    const [view, setView] = useState<'bitacora' | 'trabajo' | 'importar'>('bitacora')
 
     useEffect(() => {
         let cancelled = false
@@ -396,7 +397,8 @@ export default function Data({ activePracticeId }: DataProps) {
                 className="no-print flex gap-1 overflow-x-auto border-b border-[var(--border-soft)]"
             >
                 {([
-                    ['bitacora', 'Bitácora'],
+                    ['bitacora', 'Bitácora · Horas reales'],
+                    ['trabajo', 'Trabajo organizado'],
                     ['importar', 'Importar datos'],
                 ] as const).map(([id, label]) => (
                     <button
@@ -413,6 +415,8 @@ export default function Data({ activePracticeId }: DataProps) {
                     </button>
                 ))}
             </nav>
+
+            {view === 'trabajo' && <ConnectedWorkView activePracticeId={activePracticeId} />}
 
             {view === 'bitacora' && (
                 <>
@@ -602,8 +606,8 @@ export default function Data({ activePracticeId }: DataProps) {
                         <div>
                             <h2 className="text-base font-semibold text-primary">
                                 {showOnlyLatest5
-                                    ? 'Últimas 5 Actividades'
-                                    : 'Registros Actuales'}
+                                    ? 'Últimos 5 registros de horas'
+                                    : 'Registros de horas trabajadas'}
                             </h2>
 
                             <p className="mt-1 text-xs text-muted">
@@ -627,7 +631,7 @@ export default function Data({ activePracticeId }: DataProps) {
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 no-print">
                         <input
                             type="search"
-                            placeholder="Buscar actividad..."
+                            placeholder="Buscar registro de horas..."
                             value={searchQuery}
                             onChange={e => setSearchQuery(e.target.value)}
                             className="input-base w-full text-xs"

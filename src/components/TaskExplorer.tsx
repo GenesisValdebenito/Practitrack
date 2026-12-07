@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   CalendarDays, Check, ChevronDown, ChevronRight, Clock, Folder,
   FolderOpen, Inbox, ListTodo, Network, Pencil, Plus, Search, Trash2,
@@ -363,6 +364,8 @@ export default function TaskExplorer({
                 </div>
               </div>
               <div className="flex flex-wrap justify-between gap-2 border-t border-[var(--border-soft)] pt-4">
+                <Link to="/datos" className={action}>Consultar Bitácora en Datos</Link>
+                <button type="button" className={action} onClick={() => window.dispatchEvent(new CustomEvent('quicklog:open', { detail: { description: selectedTask.title } }))}>Registrar horas de esta tarea</button>
                 <button type="button" onClick={() => onEdit(selectedTask)} className={action}><Pencil size={15} /> Editar tarea</button>
                 <button type="button" onClick={() => onDelete(selectedTask)}
                   className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm text-red-600 hover:bg-red-500/10">

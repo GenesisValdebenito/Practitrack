@@ -32,7 +32,13 @@ export default function QuickLogWidget({ activePracticeId }: { activePracticeId?
 
     // Permite abrir el bloque desde otros lugares (ej. Dashboard)
     useEffect(() => {
-        const onOpen = () => setOpen(true)
+        const onOpen = (event: Event) => {
+            const detail = (event as CustomEvent<{ description?: string }>).detail
+            if (typeof detail?.description === 'string' && detail.description.trim()) {
+                setForm(current => ({ ...current, task_description: detail.description!.trim() }))
+            }
+            setOpen(true)
+        }
         window.addEventListener(OPEN_QUICKLOG_EVENT, onOpen)
         return () => window.removeEventListener(OPEN_QUICKLOG_EVENT, onOpen)
     }, [])
