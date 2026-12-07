@@ -673,6 +673,18 @@ export default function UserMenu({
                         </Link>
 
                         <Link
+                            to="/configuracion"
+                            onClick={() => setOpen(false)}
+                            className={menuItemClass}
+                        >
+                            <span className="text-muted">
+                                <Icon name="palette" />
+                            </span>
+
+                            Configuración
+                        </Link>
+
+                        <Link
                             to="/datos"
                             onClick={() => setOpen(false)}
                             className={menuItemClass}
