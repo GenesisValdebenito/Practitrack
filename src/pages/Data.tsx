@@ -45,6 +45,8 @@ export default function Data({ activePracticeId }: DataProps) {
 
     const [logs, setLogs] = useState<Log[]>([])
     const [taskLinks, setTaskLinks] = useState<Record<string, { id: string; title: string }[]>>({})
+    const [availableTasks, setAvailableTasks] = useState<{ id: string; title: string }[]>([])
+    const [editTaskIds, setEditTaskIds] = useState<string[]>([])
     const [loadingLogs, setLoadingLogs] = useState(true)
 
     // Filtros
@@ -120,6 +122,7 @@ export default function Data({ activePracticeId }: DataProps) {
                         .select('id,title')
                         .eq('user_id', user.id).eq('practice_id', activePracticeId)
                     if (!mappingError && !tasksError) {
+                        if (!cancelled) setAvailableTasks(namedTasks ?? [])
                         const names = new Map((namedTasks ?? []).map(task => [task.id, task.title]))
                         for (const link of mapping ?? []) {
                             if (!logIds.includes(link.work_log_id)) continue
@@ -183,6 +186,7 @@ export default function Data({ activePracticeId }: DataProps) {
                     task_description: editingLog.task_description.trim(),
                     category: editingLog.category,
                     is_in_person: editingLog.is_in_person,
+                    task_id: editTaskIds[0] ?? null,
                 })
                 .eq('id', editingLog.id)
                 .eq('user_id', user.id)
@@ -192,6 +196,24 @@ export default function Data({ activePracticeId }: DataProps) {
             if (error) throw error
             if (!data?.length) {
                 throw new Error('No se encontró el registro para actualizar.')
+            }
+
+            // Guardar los vínculos de tareas sin duplicar ni repartir el total de horas.
+            const previousIds = (taskLinks[editingLog.id] ?? []).map(task => task.id)
+            const additions = editTaskIds.filter(id => !previousIds.includes(id))
+            const removals = previousIds.filter(id => !editTaskIds.includes(id))
+            if (additions.length) {
+                const { error: linkError } = await supabase.from('work_log_tasks').insert(
+                    additions.map(taskId => ({ work_log_id: editingLog.id, task_id: taskId,
+                        user_id: user.id, practice_id: activePracticeId }))
+                )
+                if (linkError) throw new Error('No se pudieron vincular las nuevas tareas: ' + linkError.message)
+            }
+            if (removals.length) {
+                const { error: unlinkError } = await supabase.from('work_log_tasks').delete()
+                    .eq('work_log_id', editingLog.id).eq('user_id', user.id).eq('practice_id', activePracticeId)
+                    .in('task_id', removals)
+                if (unlinkError) throw new Error('No se pudieron quitar las tareas: ' + unlinkError.message)
             }
 
             setLogs(prev =>
@@ -587,7 +609,12 @@ export default function Data({ activePracticeId }: DataProps) {
                                         </div>
                                         <div className="flex items-center gap-3">
                                             <button type="button" className="inline-flex min-h-9 items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                                                onClick={() => setEditingLog(log)}>
+                                                onClick={() => {
+                                                    setEditingLog(log)
+                                                    setEditTaskIds((taskLinks[log.id] ?? []).map(task => task.id).concat(
+                                                        log.task_id && !(taskLinks[log.id] ?? []).some(task => task.id === log.task_id) ? [log.task_id] : [],
+                                                    ))
+                                                }}>
                                                 <Pencil size={13} aria-hidden="true" /> Ver / Editar
                                             </button>
                                             <button type="button" className="text-xs text-red-600 hover:underline"
@@ -605,7 +632,7 @@ export default function Data({ activePracticeId }: DataProps) {
             {/* Modal de edición */}
             {editingLog && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 no-print">
-                    <div className="w-full max-w-md space-y-4 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-2xl">
+                    <div role="dialog" aria-modal="true" aria-label="Editar actividad" className="max-h-[90dvh] w-full max-w-[580px] space-y-4 overflow-y-auto rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-2xl">
                         <div className="flex items-center justify-between border-b border-[var(--border-soft)] pb-3">
                             <h2 className="font-semibold text-primary">
                                 Modificar registro
@@ -748,6 +775,20 @@ export default function Data({ activePracticeId }: DataProps) {
                                         </option>
                                     </select>
                                 </div>
+                            </div>
+
+                            <div>
+                                <h3 className="mb-2 text-sm font-semibold text-[var(--text-primary)]">Tareas realizadas <span className="font-normal text-[var(--text-secondary)]">(opcional)</span></h3>
+                                <div className="max-h-40 overflow-y-auto rounded-lg border border-[var(--border-soft)]">
+                                    {availableTasks.length ? availableTasks.map(task => (
+                                        <label key={task.id} className="flex cursor-pointer items-center gap-2 border-b border-[var(--border-soft)] px-3 py-2 text-sm last:border-b-0 hover:bg-[var(--bg-subtle)]">
+                                            <input type="checkbox" checked={editTaskIds.includes(task.id)}
+                                                onChange={() => setEditTaskIds(ids => ids.includes(task.id) ? ids.filter(id => id !== task.id) : [...ids, task.id])} />
+                                            <span>{task.title}</span>
+                                        </label>
+                                    )) : <p className="p-3 text-xs text-[var(--text-secondary)]">No hay tareas disponibles. Puedes guardar sin vincular tareas.</p>}
+                                </div>
+                                <p className="mt-1 text-xs text-[var(--text-secondary)]">Vincular varias tareas no multiplica las horas de la actividad.</p>
                             </div>
 
                             <div className="flex justify-end gap-2 border-t border-[var(--border-soft)] pt-3">
