@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from 'react'
-import { ChevronRight, GraduationCap, ShieldAlert, Building2, BriefcaseBusiness } from 'lucide-react'
+import { ChevronRight, ShieldAlert, BriefcaseBusiness } from 'lucide-react'
 import WorkspaceResetPanel from '../components/WorkspaceResetPanel'
 import { useOutletContext } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -93,6 +93,7 @@ export default function ProfilePage() {
     }, [practices, activePracticeId, managedPracticeId])
 
     const [savingProfile, setSavingProfile] = useState(false)
+    const [accountOpen, setAccountOpen] = useState(false)
     const [savingPractice, setSavingPractice] = useState(false)
     const [saved, setSaved] = useState('')
     const [error, setError] = useState('')
@@ -249,13 +250,12 @@ export default function ProfilePage() {
     const avatarImg = profile.avatar_url || ''
 
     return (
-        <div className="animate-fade-in text-[var(--text-primary)] pb-12 space-y-6">
-            <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="animate-fade-in mx-auto max-w-5xl space-y-5 pb-12 text-[var(--text-primary)]">
+            <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-soft)] pb-5">
                 <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[var(--text-secondary)]">Tu espacio personal</p>
-                    <h1 className="mt-1 text-2xl font-semibold">Perfil y prácticas</h1>
+                    <h1 className="text-2xl font-semibold tracking-tight">Perfil y prácticas</h1>
                     <p className="mt-2 max-w-2xl text-sm text-[var(--text-secondary)]">
-                        Consulta las prácticas asociadas a tu cuenta, edita sus datos y administra cada espacio por separado.
+                        Consulta tus prácticas, actualiza tus datos y administra tus respaldos.
                     </p>
                 </div>
                 <button type="button" className="btn-ghost border border-[var(--border-soft)]"
@@ -280,76 +280,61 @@ export default function ProfilePage() {
                         En uso: {currentPractice?.name || 'Ninguna'}
                     </span>
                 </div>
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid gap-3 md:grid-cols-2">
                     {practices.map(practice => (
                         <button type="button" key={practice.id}
                             onClick={() => { setManagedPracticeId(practice.id); setError(''); setSaved('') }}
                             aria-pressed={managedPracticeId === practice.id}
-                            className={`min-h-[148px] rounded-xl border p-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${managedPracticeId === practice.id ? 'border-brand-600 bg-[var(--bg-subtle)]' : 'border-[var(--border-soft)] bg-[var(--bg-card)]'}`}>
-                            <div className="flex items-start justify-between gap-2">
-                                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--bg-subtle)]"><BriefcaseBusiness size={19} /></span>
-                                {practice.id === activePracticeId && <span className="rounded-full bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white">En uso</span>}
+                            className={`min-w-0 rounded-xl border px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${managedPracticeId === practice.id ? 'border-brand-600 bg-[var(--bg-subtle)]' : 'border-[var(--border-soft)] bg-[var(--bg-card)]'}`}>
+                            <div className="flex min-w-0 items-center gap-3">
+                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-subtle)]"><BriefcaseBusiness size={19} /></span>
+                                <div className="min-w-0 flex-1">
+                                    <h3 className="truncate text-sm font-semibold" title={practice.name}>{practice.name}</h3>
+                                    <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">{practice.career || 'Carrera sin registrar'} · {practice.company || practice.institution || 'Institución sin registrar'}</p>
+                                </div>
+                                {practice.id === activePracticeId && <span className="shrink-0 rounded-full bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white">En uso</span>}
+                                <ChevronRight size={16} className="shrink-0 text-[var(--text-secondary)]" />
                             </div>
-                            <h3 className="mt-3 truncate font-semibold" title={practice.name}>{practice.name}</h3>
-                            <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-[var(--text-secondary)]"><GraduationCap size={14} />{practice.career || 'Carrera sin registrar'}</p>
-                            <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-[var(--text-secondary)]"><Building2 size={14} />{practice.company || practice.institution || 'Institución sin registrar'}</p>
-                            <p className="mt-3 text-xs font-medium text-brand-600">{managedPracticeId === practice.id ? 'Seleccionada para administrar' : 'Administrar esta práctica'}</p>
                         </button>
                     ))}
                     {practices.length === 0 && <div className="rounded-xl border border-[var(--border-soft)] p-5 text-sm text-[var(--text-secondary)]">No hay prácticas asociadas a esta cuenta.</div>}
                 </div>
             </section>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <section className="bg-[var(--bg-card)] border border-[var(--border-strong)] rounded-lg p-5 space-y-5">
-                    <h2 className="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
-                        Tu cuenta
-                    </h2>
-
-                    <div className="flex items-center gap-4">
-                        {avatarImg ? (
-                            <img src={avatarImg} alt="Avatar de perfil"
-                                className="w-14 h-14 rounded-full object-cover border border-[var(--border-strong)]" />
-                        ) : (
-                            <div className="w-14 h-14 rounded-full bg-brand-600 text-white font-semibold flex items-center justify-center text-xl">
-                                {initials}
-                            </div>
-                        )}
-                        <div className="min-w-0">
-                            <p className="text-sm font-medium">{profile.full_name}</p>
-                            <p className="text-xs text-[var(--text-muted)] break-all">{profile.email}</p>
-                        </div>
+            <section className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-4 sm:p-5">
+                <div className="flex flex-wrap items-center gap-4">
+                    {avatarImg ? <img src={avatarImg} alt="Avatar" className="h-12 w-12 rounded-full border border-[var(--border-soft)] object-cover" /> :
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-600 text-base font-semibold text-white">{initials}</span>}
+                    <div className="min-w-0 flex-1">
+                        <h2 className="text-base font-semibold">{profile.full_name || 'Mi cuenta'}</h2>
+                        <p className="break-all text-sm text-[var(--text-secondary)]">{profile.email}</p>
                     </div>
-
-                    <div>
-                        <label className="block text-xs text-[var(--text-muted)] mb-1">Nombre completo</label>
-                        <input value={profileForm.full_name}
-                            onChange={(event) => setProfileForm({ ...profileForm, full_name: event.target.value })}
-                            className={inputClass} required />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs text-[var(--text-muted)] mb-1">Correo electrónico</label>
-                        <input value={profileForm.email} className={inputClass} readOnly disabled />
-                        <p className="text-[11px] text-[var(--text-muted)] mt-1">
-                            El correo vinculado a la cuenta no se modifica desde esta pantalla.
-                        </p>
-                    </div>
-
-                    <div className="flex justify-between items-center gap-3 pt-2">
-                        <span className="text-xs text-brand-500">{saved === 'profile' ? '✓ Guardado' : ''}</span>
-                        <button type="button" onClick={() => void saveProfile()} disabled={savingProfile}
-                            className="bg-[var(--border-strong)] hover:bg-[var(--bg-hover)] px-4 py-2 rounded text-sm transition-colors disabled:opacity-50">
-                            {savingProfile ? 'Guardando…' : 'Guardar cuenta'}
+                    <button type="button" className="btn-ghost min-h-11 border border-[var(--border-soft)]"
+                        onClick={() => setAccountOpen(value => !value)} aria-expanded={accountOpen} aria-controls="account-editor">
+                        {accountOpen ? 'Cerrar edición' : 'Editar cuenta'}
+                    </button>
+                </div>
+                {accountOpen && (
+                    <div id="account-editor" className="mt-4 grid gap-4 border-t border-[var(--border-soft)] pt-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                        <label className="block text-sm font-medium">Nombre completo
+                            <input className={inputClass + ' mt-1'} required value={profileForm.full_name}
+                                onChange={event => setProfileForm({ ...profileForm, full_name: event.target.value })} />
+                        </label>
+                        <label className="block text-sm font-medium">Correo electrónico
+                            <input className={inputClass + ' mt-1'} value={profileForm.email} disabled readOnly />
+                        </label>
+                        <button type="button" className="btn-primary min-h-11" onClick={() => void saveProfile()} disabled={savingProfile}>
+                            {savingProfile ? 'Guardando…' : 'Guardar cambios'}
                         </button>
+                        <p className="text-xs text-[var(--text-secondary)] sm:col-span-3">El correo no se modifica aquí. {saved === 'profile' ? 'Cambios guardados.' : ''}</p>
                     </div>
-                </section>
-
-                <section className="bg-[var(--bg-card)] border border-[var(--border-strong)] rounded-lg p-5">
+                )}
+            </section>
+            <div className="space-y-4">
+                <section className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-4 sm:p-6">
                     <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
-                        <h2 className="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
-                            Datos de la práctica seleccionada
-                        </h2>
+                        <div><h2 className="text-lg font-semibold">Detalles de la práctica</h2>
+                            <p className="mt-1 text-sm text-[var(--text-secondary)]">Datos académicos y condiciones de pago.</p></div>
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs bg-[var(--bg-subtle)] px-2 py-1 rounded border border-[var(--border-strong)]">
                                 {activePractice?.name || 'Ninguna'}
@@ -374,7 +359,7 @@ export default function ProfilePage() {
                                     className={inputClass} required />
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                                 <div>
                                     <label className="block text-xs text-[var(--text-muted)] mb-1">Institución</label>
                                     <input value={practiceForm.institution}
@@ -530,7 +515,7 @@ export default function ProfilePage() {
                             <div className="flex flex-wrap justify-between items-center gap-3 pt-2">
                                 <span className="text-xs text-brand-500">{saved === 'practice' ? '✓ Guardado' : ''}</span>
                                 <button type="submit" disabled={savingPractice}
-                                    className="bg-[var(--border-strong)] hover:bg-[var(--bg-hover)] px-4 py-2 rounded text-sm transition-colors disabled:opacity-50">
+                                    className="btn-primary min-h-11 disabled:opacity-50">
                                     {savingPractice ? 'Guardando…' : 'Guardar práctica y pago'}
                                 </button>
                             </div>
@@ -543,7 +528,7 @@ export default function ProfilePage() {
                     <div className="flex items-center gap-2">
                         <ShieldAlert size={18} className="text-[var(--text-secondary)]" />
                         <div>
-                            <h2 className="font-semibold">Administración y seguridad</h2>
+                            <h2 className="font-semibold">Protección de datos</h2>
                             <p className="text-xs text-[var(--text-secondary)]">Acciones exclusivas para: {activePractice.name}</p>
                         </div>
                     </div>
