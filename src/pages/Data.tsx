@@ -1,5 +1,6 @@
 
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { exportExcel, exportPdf } from '../lib/exportLogs'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../hooks/useProfile'
@@ -19,6 +20,8 @@ type Log = {
     task_description: string
     category: string
     is_in_person: boolean
+    task_id?: string | null
+    activity_id?: string | null
 }
 
 type ModalityFilter = 'all' | 'in_person' | 'remote'
@@ -714,6 +717,7 @@ export default function Data({ activePracticeId }: DataProps) {
                                 <tr>
                                     <th className="px-3 py-3 font-medium">Fecha</th>
                                     <th className="px-3 py-3 font-medium">Descripción</th>
+                                    <th className="px-3 py-3 font-medium">Vínculo</th>
                                     <th className="px-3 py-3 font-medium">Categoría</th>
                                     <th className="px-3 py-3 font-medium">Modalidad</th>
                                     <th className="px-3 py-3 text-right font-medium">Horas</th>
@@ -735,6 +739,11 @@ export default function Data({ activePracticeId }: DataProps) {
                                             {log.task_description}
                                         </td>
 
+                                        <td className="px-3 py-3 text-xs">
+                                            {log.task_id ? <Link to={'/tareas?tarea=' + encodeURIComponent(log.task_id)} className="text-brand-600 underline">Ver tarea</Link>
+                                                : log.activity_id ? <Link to={'/tareas?actividad=' + encodeURIComponent(log.activity_id)} className="text-brand-600 underline">Ver actividad</Link>
+                                                : <span className="text-muted">Sin vínculo</span>}
+                                        </td>
                                         <td className="px-3 py-3">
                                             <span className="rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-2 py-1 text-secondary">
                                                 {log.category || 'Otro'}
