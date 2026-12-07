@@ -1,38 +1,462 @@
 import { useMemo, useState } from 'react'
+import {
+  CalendarDays, Check, ChevronDown, ChevronRight, Clock, Folder,
+  FolderOpen, Inbox, ListTodo, Network, Pencil, Plus, Search, Trash2,
+} from 'lucide-react'
 
-export type WorkTask = { id: string; title: string; status: 'todo'|'doing'|'done'; due_date: string|null; planned_hours: number|null; activity_id?: string|null; created_at?: string; category?: string|null; is_in_person?: boolean; log_id?: string|null }
-export type WorkEpic = { id:string; name:string; category?:string|null; description?:string|null }
-export type WorkActivity = { id:string; title:string; epic_id:string|null; sprint_id:string|null }
-export type WorkSprint = { id:string; name:string; status:'open'|'closed'; start_date:string; end_date:string; description?:string|null }
-export type WorkData = { tasks:WorkTask[]; epics:WorkEpic[]; activities:WorkActivity[]; sprints:WorkSprint[] }
-export const dateCL = (s?:string|null) => s ? s.slice(0,10).split('-').reverse().join('/') : 'Sin fecha'
-export const todayKey = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
-export const overdue = (t:WorkTask) => !!t.due_date && t.due_date.slice(0,10)<todayKey() && t.status!=='done'
-export const statusText = (t:WorkTask) => overdue(t)?'Vencida':({todo:'Por hacer',doing:'En curso',done:'Hecho'} as const)[t.status]
-export const statusColor = (t:WorkTask) => overdue(t)?'#ef4444':({todo:'#94a3b8',doing:'#eab308',done:'#22c55e'} as const)[t.status]
-const panel='rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)]'
+export type WorkTask = {
+  id: string
+  title: string
+  status: 'todo' | 'doing' | 'done'
+  due_date: string | null
+  planned_hours: number | null
+  activity_id?: string | null
+  created_at?: string
+  category?: string | null
+  is_in_person?: boolean
+  log_id?: string | null
+}
+export type WorkEpic = { id: string; name: string; category?: string | null; description?: string | null }
+export type WorkActivity = { id: string; title: string; epic_id: string | null; sprint_id: string | null }
+export type WorkSprint = { id: string; name: string; status: 'open' | 'closed'; start_date: string; end_date: string; description?: string | null }
+export type WorkData = { tasks: WorkTask[]; epics: WorkEpic[]; activities: WorkActivity[]; sprints: WorkSprint[] }
 
-type Props = { data:WorkData; selectedId:string|null; onSelect:(id:string|null)=>void; onGroup:(kind:'epic'|'activity'|'sprint',id?:string)=>void; onGraph:()=>void; onStatus:(t:WorkTask,status:WorkTask['status'])=>void; onAssign:(taskId:string,activityId:string|null)=>void; onDelete:(t:WorkTask)=>void; onEdit:(t:WorkTask)=>void }
-export default function TaskExplorer({data,selectedId,onSelect,onGroup,onGraph,onStatus,onAssign,onDelete,onEdit}:Props){
- const [search,setSearch]=useState(''); const [filter,setFilter]=useState('all'); const [expanded,setExpanded]=useState<string[]>([]); const [scope,setScope]=useState<'tree'|'backlog'|'sprints'>('tree');
- const selected=data.tasks.find(t=>t.id===selectedId); const matches=(t:WorkTask)=>(filter==='all'||t.status===filter)&&t.title.toLocaleLowerCase('es').includes(search.toLocaleLowerCase('es'));
- const visible=useMemo(()=>data.tasks.filter(matches),[data.tasks,search,filter]);
- const toggle=(id:string)=>setExpanded(old=>old.includes(id)?old.filter(v=>v!==id):[...old,id]);
- const taskButton=(t:WorkTask)=> <button key={t.id} type="button" onClick={()=>onSelect(t.id)} className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--bg-subtle)] ${selectedId===t.id?'bg-[var(--bg-subtle)] font-semibold':''}`}><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{background:statusColor(t)}}/><span className="min-w-0 flex-1 truncate">{t.title}</span><span className="text-xs opacity-60">{t.planned_hours??0}h</span>{overdue(t)&&<span className="text-xs text-red-500">!</span>}</button>;
- const backlog=visible.filter(t=>!data.activities.some(a=>a.id===t.activity_id&&a.sprint_id));
- const unassigned=visible.filter(t=>!t.activity_id || !data.activities.some(a=>a.id===t.activity_id));
- const active=data.sprints.filter(s=>s.status==='open');
- return <div className="space-y-3">
-  <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap gap-1">{([['tree','Explorador'],['backlog','Backlog general'],['sprints','Sprints']] as const).map(([id,label])=><button key={id} onClick={()=>setScope(id)} className={`rounded-lg px-3 py-2 text-sm ${scope===id?'bg-[var(--bg-subtle)] font-semibold':'text-[var(--text-secondary)]'}`}>{label}</button>)}</div><select className="input-base text-xs" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Todos los estados</option><option value="todo">Por hacer</option><option value="doing">En curso</option><option value="done">Hecho</option></select></div>
-  <div className="grid gap-3 lg:h-[min(65vh,650px)] lg:grid-cols-[minmax(240px,2fr)_minmax(300px,3fr)]">
-   <section className={`${panel} flex min-h-0 flex-col overflow-hidden`}><div className="border-b border-[var(--border-soft)] p-3"><input className="input-base w-full" placeholder="Buscar tareas..." aria-label="Buscar tareas" value={search} onChange={e=>setSearch(e.target.value)}/></div>
-    <div className="min-h-0 max-h-[55vh] flex-1 overflow-y-auto lg:max-h-none p-2">
-     {scope==='tree'&&<>{[...data.epics].sort((a,b)=>a.name.localeCompare(b.name,'es',{numeric:true})).map(e=>{const acts=data.activities.filter(a=>a.epic_id===e.id);const count=acts.reduce((n,a)=>n+visible.filter(t=>t.activity_id===a.id).length,0);return <div key={e.id} className="mb-1"><button className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm font-semibold hover:bg-[var(--bg-subtle)]" onDoubleClick={()=>onGroup('epic',e.id)} onClick={()=>toggle('e'+e.id)}><span>{expanded.includes('e'+e.id)?'▾':'▸'}</span>📁 <span className="min-w-0 flex-1 truncate">{e.name}</span><span className="text-xs font-normal text-[var(--text-secondary)]">{count}</span></button>{(expanded.includes('e'+e.id)||!!search)&&<div className="ml-4 border-l border-[var(--border-soft)] pl-2">{acts.map(a=><div key={a.id}><button onDoubleClick={()=>onGroup('activity',a.id)} onClick={()=>toggle('a'+a.id)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--bg-subtle)]"><span>{expanded.includes('a'+a.id)?'▾':'▸'}</span><span className="min-w-0 flex-1 truncate">{a.title}</span><span className="text-xs text-[var(--text-secondary)]">{visible.filter(t=>t.activity_id===a.id).length}</span></button>{(expanded.includes('a'+a.id)||!!search)&&<div className="ml-4">{visible.filter(t=>t.activity_id===a.id).map(taskButton)}</div>}</div>)}</div>}</div>})}{data.activities.filter(a=>!a.epic_id || !data.epics.some(e=>e.id===a.epic_id)).map(a=><div key={a.id}><button className="w-full px-2 py-2 text-left text-sm font-semibold" onDoubleClick={()=>onGroup('activity',a.id)} onClick={()=>toggle('a'+a.id)}>{expanded.includes('a'+a.id)?'▾':'▸'} {a.title}</button>{(expanded.includes('a'+a.id)||!!search)&&visible.filter(t=>t.activity_id===a.id).map(taskButton)}</div>)}<div className="mt-3 border-t border-[var(--border-soft)] pt-2"><button className="px-2 py-2 text-sm font-semibold" onClick={()=>toggle('unassigned')}>Sin actividad ({unassigned.length})</button>{expanded.includes('unassigned')&&unassigned.map(taskButton)}</div></>}
-     {scope==='backlog'&&<>{backlog.length===0?<p className="p-3 text-sm text-[var(--text-secondary)]">No hay tareas sin sprint.</p>:backlog.map(taskButton)}</>}
-     {scope==='sprints'&&<>{active.length===0&&<p className="p-2 text-sm text-[var(--text-secondary)]">No hay un sprint abierto.</p>}{active.map(s=><div key={s.id} className="rounded-lg bg-[var(--bg-subtle)] p-3"><button className="font-semibold" onClick={()=>onGroup('sprint',s.id)}>{s.name} · Activo · Editar</button><p className="text-xs text-[var(--text-secondary)]">{dateCL(s.start_date)} – {dateCL(s.end_date)}</p>{visible.filter(t=>data.activities.some(a=>a.id===t.activity_id&&a.sprint_id===s.id)).map(taskButton)}</div>)}{active.length>1&&<p className="p-2 text-xs text-amber-600">Hay {active.length} sprints abiertos en los datos. Edita sus estados desde Sprints.</p>}<details className="mt-3"><summary className="cursor-pointer px-2 py-2 text-sm font-semibold">Historial de sprints ({data.sprints.filter(s=>s.status==='closed').length})</summary>{data.sprints.filter(s=>s.status==='closed').map(s=><button key={s.id} className="block p-2 text-sm" onClick={()=>onGroup('sprint',s.id)}>{s.name} · {dateCL(s.end_date)}</button>)}</details></>}
+export const dateCL = (value?: string | null) =>
+  value ? value.slice(0, 10).split('-').reverse().join('/') : 'Sin fecha'
+export const todayKey = () => {
+  const date = new Date()
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+}
+export const overdue = (task: WorkTask) =>
+  !!task.due_date && task.due_date.slice(0, 10) < todayKey() && task.status !== 'done'
+export const statusText = (task: WorkTask) =>
+  overdue(task) ? 'Vencida' : ({ todo: 'Por hacer', doing: 'En curso', done: 'Hecho' } as const)[task.status]
+export const statusColor = (task: WorkTask) =>
+  overdue(task) ? '#ef4444' : ({ todo: '#94a3b8', doing: '#eab308', done: '#22c55e' } as const)[task.status]
+
+type GroupKind = 'epic' | 'activity' | 'sprint'
+type Props = {
+  data: WorkData
+  selectedId: string | null
+  onSelect: (id: string | null) => void
+  onGroup: (kind: GroupKind, id?: string) => void
+  onGraph: () => void
+  onStatus: (task: WorkTask, status: WorkTask['status']) => void
+  onAssign: (taskId: string, activityId: string | null) => void
+  onDelete: (task: WorkTask) => void
+  onEdit: (task: WorkTask) => void
+  onNewTask: (activityId?: string | null) => void
+  onNewActivity: (epicId: string | null) => void
+}
+
+const surface = 'rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)]'
+const muted = 'text-[var(--text-secondary)]'
+const action = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[var(--border-soft)] px-3 text-sm font-medium transition-colors hover:bg-[var(--bg-subtle)]'
+const selectedStyle = 'bg-[var(--bg-subtle)] font-semibold text-[var(--text-primary)]'
+
+export default function TaskExplorer({
+  data, selectedId, onSelect, onGroup, onGraph, onStatus, onAssign,
+  onDelete, onEdit, onNewTask, onNewActivity,
+}: Props) {
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | WorkTask['status']>('all')
+  const [scope, setScope] = useState<'tree' | 'backlog' | 'sprints'>('tree')
+  const [expanded, setExpanded] = useState<string[]>(['unassigned'])
+
+  const activityMap = useMemo(() => new Map(data.activities.map(activity => [activity.id, activity])), [data.activities])
+  const epicMap = useMemo(() => new Map(data.epics.map(epic => [epic.id, epic])), [data.epics])
+  const keyword = search.trim().toLocaleLowerCase('es')
+  const visible = useMemo(() => data.tasks.filter(task => {
+    if (statusFilter !== 'all' && task.status !== statusFilter) return false
+    if (!keyword) return true
+    const activity = task.activity_id ? activityMap.get(task.activity_id) : undefined
+    const epic = activity?.epic_id ? epicMap.get(activity.epic_id) : undefined
+    return [task.title, activity?.title, epic?.name].some(value =>
+      value?.toLocaleLowerCase('es').includes(keyword))
+  }), [data.tasks, statusFilter, keyword, activityMap, epicMap])
+
+  const selectedTask = data.tasks.find(task => selectedId === task.id || selectedId === 'task:' + task.id)
+  const selectedEpic = selectedId?.startsWith('epic:') ? data.epics.find(epic => epic.id === selectedId.slice(5)) : undefined
+  const selectedActivity = selectedId?.startsWith('activity:') ? data.activities.find(activity => activity.id === selectedId.slice(9)) : undefined
+  const selectedSprint = selectedId?.startsWith('sprint:') ? data.sprints.find(sprint => sprint.id === selectedId.slice(7)) : undefined
+
+  const orphanActivities = data.activities.filter(activity =>
+    !activity.epic_id || !epicMap.has(activity.epic_id))
+  const unassignedTasks = visible.filter(task =>
+    !task.activity_id || !activityMap.has(task.activity_id))
+  const backlogTasks = visible.filter(task =>
+    !task.activity_id || !activityMap.get(task.activity_id)?.sprint_id)
+  const finished = data.tasks.filter(task => task.status === 'done').length
+  const percent = Math.round(100 * finished / Math.max(1, data.tasks.length))
+
+  const toggle = (id: string) => setExpanded(current =>
+    current.includes(id) ? current.filter(value => value !== id) : [...current, id])
+  const isExpanded = (id: string) => expanded.includes(id) || keyword.length > 0
+  const tasksForActivity = (id: string) => visible.filter(task => task.activity_id === id)
+  const tasksForEpic = (id: string) => visible.filter(task =>
+    task.activity_id && activityMap.get(task.activity_id)?.epic_id === id)
+  const tasksForSprint = (id: string) => visible.filter(task =>
+    task.activity_id && activityMap.get(task.activity_id)?.sprint_id === id)
+
+  const taskRow = (task: WorkTask) => (
+    <button
+      key={task.id} type="button" onClick={() => onSelect(task.id)}
+      className={'flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-sm transition-colors hover:bg-[var(--bg-subtle)] ' +
+        (selectedTask?.id === task.id ? selectedStyle : '')}
+    >
+      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: statusColor(task) }} aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{task.title}</span>
+      {overdue(task) && <span className="text-xs font-medium text-red-500">!</span>}
+    </button>
+  )
+
+  const activityRow = (activity: WorkActivity) => {
+    const id = 'activity:' + activity.id
+    const children = tasksForActivity(activity.id)
+    const activityMatches = activity.title.toLocaleLowerCase('es').includes(keyword)
+    if (keyword && !activityMatches && children.length === 0) return null
+    return (
+      <div key={activity.id} className="min-w-0">
+        <div className="flex min-w-0 items-center gap-1">
+          <button type="button" aria-label={(isExpanded(id) ? 'Contraer ' : 'Expandir ') + activity.title}
+            aria-expanded={isExpanded(id)} onClick={() => toggle(id)}
+            className="flex h-10 w-9 shrink-0 items-center justify-center rounded-md hover:bg-[var(--bg-subtle)]">
+            {isExpanded(id) ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+          </button>
+          <button type="button" onClick={() => onSelect(id)}
+            className={'flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-[var(--bg-subtle)] ' +
+              (selectedId === id ? selectedStyle : '')}>
+            <FolderOpen size={16} className="shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate">{activity.title}</span>
+            <span className={'text-xs ' + muted}>{children.length}</span>
+          </button>
+        </div>
+        {isExpanded(id) && (
+          <div className="ml-5 border-l border-[var(--border-soft)] pl-2">
+            {children.length ? children.map(taskRow) :
+              <p className={'px-3 py-2 text-xs ' + muted}>Sin tareas</p>}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">Explorador de trabajo</h2>
+          <p className={'mt-1 text-sm ' + muted}>Abre una épica, selecciona una actividad y organiza sus tareas.</p>
+        </div>
+        <button type="button" onClick={onGraph} className={action}>
+          <Network size={16} aria-hidden="true" /> Ver PractiGraph
+        </button>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[
+          ['Total', data.tasks.length],
+          ['Por hacer', data.tasks.filter(task => task.status === 'todo').length],
+          ['En curso', data.tasks.filter(task => task.status === 'doing').length],
+          ['Hechas', finished],
+        ].map(([label, count]) => (
+          <div key={label} className={surface + ' p-3'}>
+            <p className={'text-xs ' + muted}>{label}</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums">{count}</p>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Secciones del explorador">
+        {([
+          ['tree', 'Carpetas'],
+          ['backlog', 'Backlog sin sprint'],
+          ['sprints', 'Sprints'],
+        ] as const).map(([value, label]) => (
+          <button key={value} type="button" onClick={() => { setScope(value); onSelect(null) }}
+            className={'min-h-10 rounded-lg px-3 text-sm transition-colors hover:bg-[var(--bg-subtle)] ' +
+              (scope === value ? selectedStyle : muted)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(260px,2fr)_minmax(320px,3fr)]">
+        <section aria-label="Navegador de trabajo" className={surface + ' flex min-h-0 flex-col overflow-hidden'}>
+          <div className="space-y-3 border-b border-[var(--border-soft)] p-3">
+            <label className="relative block">
+              <span className="sr-only">Buscar tareas, épicas o actividades</span>
+              <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
+              <input className="input-base w-full pl-10" placeholder="Buscar en el proyecto…" value={search}
+                onChange={event => setSearch(event.target.value)} />
+            </label>
+            <label className="flex items-center gap-2 text-xs">
+              <span className={muted}>Estado</span>
+              <select className="input-base min-w-0 flex-1 text-sm" value={statusFilter}
+                onChange={event => setStatusFilter(event.target.value as typeof statusFilter)}>
+                <option value="all">Todos</option>
+                <option value="todo">Por hacer</option>
+                <option value="doing">En curso</option>
+                <option value="done">Hecho</option>
+              </select>
+            </label>
+          </div>
+          <div className="max-h-[360px] flex-1 space-y-1 overflow-y-auto p-2 lg:max-h-[560px] lg:min-h-[360px]">
+            {scope === 'tree' && (
+              <>
+                {[...data.epics].sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true })).map(epic => {
+                  const id = 'epic:' + epic.id
+                  const children = data.activities.filter(activity => activity.epic_id === epic.id)
+                  const count = tasksForEpic(epic.id).length
+                  if (keyword && !epic.name.toLocaleLowerCase('es').includes(keyword) &&
+                    !children.some(activity => activity.title.toLocaleLowerCase('es').includes(keyword)) && count === 0) return null
+                  return (
+                    <div key={epic.id}>
+                      <div className="flex min-w-0 items-center gap-1">
+                        <button type="button" onClick={() => toggle(id)} aria-expanded={isExpanded(id)}
+                          aria-label={(isExpanded(id) ? 'Contraer ' : 'Expandir ') + epic.name}
+                          className="flex h-11 w-9 shrink-0 items-center justify-center rounded-md hover:bg-[var(--bg-subtle)]">
+                          {isExpanded(id) ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                        </button>
+                        <button type="button" onClick={() => onSelect(id)}
+                          className={'flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-[var(--bg-subtle)] ' +
+                            (selectedId === id ? selectedStyle : 'font-medium')}>
+                          {isExpanded(id) ? <FolderOpen size={17} className="shrink-0 text-[var(--color-brand-500)]" /> :
+                            <Folder size={17} className="shrink-0 text-[var(--color-brand-500)]" />}
+                          <span className="min-w-0 flex-1 truncate">{epic.name}</span>
+                          <span className={'text-xs font-normal ' + muted}>{count}</span>
+                        </button>
+                      </div>
+                      {isExpanded(id) && (
+                        <div className="ml-5 border-l border-[var(--border-soft)] pl-2">
+                          {children.length ? children.map(activityRow) :
+                            <p className={'px-3 py-3 text-xs ' + muted}>Sin actividades</p>}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+                {orphanActivities.length > 0 && (
+                  <div>
+                    <button type="button" onClick={() => toggle('orphan-activities')}
+                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-[var(--bg-subtle)]">
+                      {isExpanded('orphan-activities') ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                      <Folder size={17} className={muted} />
+                      <span className="flex-1 font-medium">Actividades sin épica</span>
+                      <span className={'text-xs ' + muted}>{orphanActivities.length}</span>
+                    </button>
+                    {isExpanded('orphan-activities') && (
+                      <div className="ml-5 border-l border-[var(--border-soft)] pl-2">
+                        {orphanActivities.map(activityRow)}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div className="border-t border-[var(--border-soft)] pt-2">
+                  <button type="button" onClick={() => { toggle('unassigned'); onSelect('unassigned') }}
+                    className={'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-[var(--bg-subtle)] ' +
+                      (selectedId === 'unassigned' ? selectedStyle : '')}>
+                    {isExpanded('unassigned') ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                    <Inbox size={17} className={muted} />
+                    <span className="flex-1">Tareas sin actividad</span>
+                    <span className={'text-xs ' + muted}>{unassignedTasks.length}</span>
+                  </button>
+                  {isExpanded('unassigned') && unassignedTasks.map(taskRow)}
+                </div>
+                {!data.epics.length && !orphanActivities.length && !unassignedTasks.length &&
+                  <p className={'p-4 text-sm ' + muted}>Todavía no hay trabajo organizado. Crea una épica o una tarea para comenzar.</p>}
+              </>
+            )}
+            {scope === 'backlog' && (
+              <div className="space-y-1">
+                <button type="button" onClick={() => onSelect('backlog')}
+                  className={'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm ' +
+                    (selectedId === 'backlog' ? selectedStyle : '')}>
+                  <ListTodo size={17} /> Tareas sin sprint ({backlogTasks.length})
+                </button>
+                {backlogTasks.length ? backlogTasks.map(taskRow) :
+                  <p className={'p-3 text-sm ' + muted}>No hay tareas fuera de un sprint.</p>}
+              </div>
+            )}
+            {scope === 'sprints' && (
+              <div className="space-y-2">
+                {data.sprints.length === 0 && <p className={'p-3 text-sm ' + muted}>Todavía no hay sprints.</p>}
+                {[...data.sprints].sort((a, b) => a.start_date.localeCompare(b.start_date)).map(sprint => {
+                  const id = 'sprint:' + sprint.id
+                  const related = tasksForSprint(sprint.id)
+                  return (
+                    <div key={sprint.id}>
+                      <div className="flex items-center gap-1">
+                        <button type="button" onClick={() => toggle(id)} aria-expanded={isExpanded(id)}
+                          aria-label={(isExpanded(id) ? 'Contraer ' : 'Expandir ') + sprint.name}
+                          className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-[var(--bg-subtle)]">
+                          {isExpanded(id) ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                        </button>
+                        <button type="button" onClick={() => onSelect(id)}
+                          className={'flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-[var(--bg-subtle)] ' +
+                            (selectedId === id ? selectedStyle : '')}>
+                          <CalendarDays size={17} className={muted} />
+                          <span className="min-w-0 flex-1 truncate">{sprint.name}</span>
+                          <span className={'text-xs ' + muted}>{related.length}</span>
+                        </button>
+                      </div>
+                      {isExpanded(id) && (
+                        <div className="ml-5 border-l border-[var(--border-soft)] pl-2">
+                          {related.length ? related.map(taskRow) :
+                            <p className={'p-2 text-xs ' + muted}>Sin tareas</p>}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2 border-t border-[var(--border-soft)] p-3">
+            <button type="button" className={action} onClick={() => onGroup('epic')}>
+              <Plus size={15} /> Épica
+            </button>
+            <button type="button" className={action} onClick={() => onNewActivity(null)}>
+              <Plus size={15} /> Actividad
+            </button>
+          </div>
+        </section>
+
+        <section aria-label="Detalles de la selección" className={surface + ' min-h-[320px] space-y-4 p-4 sm:p-5'}>
+          {selectedTask ? (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className={'text-xs ' + muted}>Tarea seleccionada</p>
+                  <h3 className="mt-1 break-words text-xl font-semibold">{selectedTask.title}</h3>
+                </div>
+                <button type="button" onClick={() => onSelect(null)} className={action}>Cerrar</button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+                <div><p className={'text-xs ' + muted}>Estado</p><p className="mt-1 font-medium">{statusText(selectedTask)}</p></div>
+                <div><p className={'text-xs ' + muted}>Vencimiento</p><p className="mt-1">{dateCL(selectedTask.due_date)}</p></div>
+                <div><p className={'text-xs ' + muted}>Horas estimadas</p><p className="mt-1">{selectedTask.planned_hours ?? '—'}</p></div>
+              </div>
+              <label className="block space-y-1.5 text-sm">
+                <span className="font-medium">Ubicación de la tarea</span>
+                <select className="input-base w-full" value={selectedTask.activity_id ?? ''}
+                  onChange={event => onAssign(selectedTask.id, event.target.value || null)}>
+                  <option value="">Sin actividad</option>
+                  {data.activities.map(activity => (
+                    <option value={activity.id} key={activity.id}>
+                      {(activity.epic_id ? epicMap.get(activity.epic_id)?.name : undefined) ?? 'Sin épica'} / {activity.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className={'text-xs ' + muted}>
+                Sprint: {data.sprints.find(sprint => sprint.id === activityMap.get(selectedTask.activity_id ?? '')?.sprint_id)?.name ?? 'Sin sprint'}
+              </p>
+              <div>
+                <p className="mb-2 text-sm font-medium">Cambiar estado</p>
+                <div className="flex flex-wrap gap-2">
+                  {(['todo', 'doing', 'done'] as const).map(status => (
+                    <button type="button" key={status} disabled={selectedTask.status === status}
+                      onClick={() => onStatus(selectedTask, status)}
+                      className={action + ' disabled:cursor-default disabled:opacity-50'}>
+                      {status === 'done' && <Check size={16} />}
+                      {({ todo: 'Por hacer', doing: 'En curso', done: 'Hecho' } as const)[status]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-wrap justify-between gap-2 border-t border-[var(--border-soft)] pt-4">
+                <button type="button" onClick={() => onEdit(selectedTask)} className={action}><Pencil size={15} /> Editar tarea</button>
+                <button type="button" onClick={() => onDelete(selectedTask)}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm text-red-600 hover:bg-red-500/10">
+                  <Trash2 size={15} /> Papelera
+                </button>
+              </div>
+            </>
+          ) : selectedEpic ? (
+            <>
+              <div>
+                <p className={'text-xs ' + muted}>Épica · {selectedEpic.category || 'Proyecto'}</p>
+                <h3 className="mt-1 break-words text-xl font-semibold">{selectedEpic.name}</h3>
+                {selectedEpic.description && <p className={'mt-2 text-sm ' + muted}>{selectedEpic.description}</p>}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={action} onClick={() => onNewActivity(selectedEpic.id)}><Plus size={15} /> Nueva actividad aquí</button>
+                <button type="button" className={action} onClick={() => onGroup('epic', selectedEpic.id)}><Pencil size={15} /> Editar épica</button>
+              </div>
+              <p className={'text-sm ' + muted}>Actividades de esta épica</p>
+              {data.activities.filter(activity => activity.epic_id === selectedEpic.id).map(activity => (
+                <button key={activity.id} type="button" onClick={() => { onSelect('activity:' + activity.id); setExpanded(current => current.includes('epic:' + selectedEpic.id) ? current : [...current, 'epic:' + selectedEpic.id]) }}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-[var(--border-soft)] px-3 text-left text-sm hover:bg-[var(--bg-subtle)]">
+                  <span className="min-w-0 truncate">{activity.title}</span>
+                  <span className={muted}>{tasksForActivity(activity.id).length} tareas</span>
+                </button>
+              ))}
+              {!data.activities.some(activity => activity.epic_id === selectedEpic.id) &&
+                <p className={'rounded-lg bg-[var(--bg-subtle)] p-4 text-sm ' + muted}>Esta épica aún no tiene actividades.</p>}
+            </>
+          ) : selectedActivity ? (
+            <>
+              <div>
+                <p className={'text-xs ' + muted}>Actividad · {epicMap.get(selectedActivity.epic_id ?? '')?.name ?? 'Sin épica'}</p>
+                <h3 className="mt-1 break-words text-xl font-semibold">{selectedActivity.title}</h3>
+                <p className={'mt-2 text-xs ' + muted}>
+                  Sprint: {data.sprints.find(sprint => sprint.id === selectedActivity.sprint_id)?.name ?? 'Sin sprint'}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={action} onClick={() => onNewTask(selectedActivity.id)}><Plus size={15} /> Nueva tarea aquí</button>
+                <button type="button" className={action} onClick={() => onGroup('activity', selectedActivity.id)}><Pencil size={15} /> Editar actividad</button>
+              </div>
+              <p className={'text-sm ' + muted}>Tareas de esta actividad</p>
+              {data.tasks.filter(task => task.activity_id === selectedActivity.id).map(taskRow)}
+              {!data.tasks.some(task => task.activity_id === selectedActivity.id) &&
+                <p className={'rounded-lg bg-[var(--bg-subtle)] p-4 text-sm ' + muted}>No hay tareas todavía. Puedes crear una directamente aquí.</p>}
+            </>
+          ) : selectedSprint ? (
+            <>
+              <div>
+                <p className={'text-xs ' + muted}>Sprint · {selectedSprint.status === 'open' ? 'Abierto' : 'Cerrado'}</p>
+                <h3 className="mt-1 text-xl font-semibold">{selectedSprint.name}</h3>
+                <p className={'mt-2 text-sm ' + muted}>
+                  {dateCL(selectedSprint.start_date)} – {dateCL(selectedSprint.end_date)}
+                </p>
+              </div>
+              <button type="button" className={action} onClick={() => onGroup('sprint', selectedSprint.id)}>
+                <Pencil size={15} /> Editar sprint
+              </button>
+              <p className={'text-sm ' + muted}>Tareas del sprint</p>
+              {tasksForSprint(selectedSprint.id).map(taskRow)}
+              {!tasksForSprint(selectedSprint.id).length && <p className={'text-sm ' + muted}>Sin tareas asignadas.</p>}
+            </>
+          ) : selectedId === 'unassigned' || selectedId === 'backlog' ? (
+            <>
+              <div className="flex items-center gap-2"><Inbox size={20} /><h3 className="text-lg font-semibold">{selectedId === 'unassigned' ? 'Tareas sin actividad' : 'Backlog sin sprint'}</h3></div>
+              <p className={'text-sm ' + muted}>Selecciona una tarea para asignarla a una actividad existente.</p>
+              {(selectedId === 'unassigned' ? unassignedTasks : backlogTasks).map(taskRow)}
+              <button type="button" className={action} onClick={() => onNewTask(null)}><Plus size={15} /> Nueva tarea</button>
+            </>
+          ) : (
+            <div className="flex min-h-[270px] flex-col justify-center gap-4">
+              <div className="flex items-center gap-2"><FolderOpen size={23} className="text-[var(--color-brand-500)]" /><h3 className="text-lg font-semibold">Tu espacio de trabajo</h3></div>
+              <p className={'max-w-md text-sm ' + muted}>
+                Selecciona una carpeta para ver sus actividades, o abre una tarea para consultar sus detalles y cambiar su estado.
+              </p>
+              <div>
+                <div className="flex items-baseline justify-between gap-2 text-sm"><span>Progreso de las tareas</span><strong>{percent}%</strong></div>
+                <div role="progressbar" aria-label="Tareas completadas" aria-valuemin={0} aria-valuemax={100}
+                  aria-valuenow={percent} className="mt-2 h-2.5 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                  <div className="h-full rounded-full bg-[var(--color-brand-500)]" style={{ width: String(percent) + '%' }} />
+                </div>
+                <p className={'mt-2 text-xs ' + muted}>{finished} de {data.tasks.length} tareas terminadas.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={action} onClick={() => onGroup('epic')}><Plus size={15} /> Crear épica</button>
+                <button type="button" className={action} onClick={() => onNewTask(null)}><Plus size={15} /> Crear tarea</button>
+              </div>
+              {data.tasks.length === 0 && <p className={'text-sm ' + muted}>Todavía no has registrado tareas en esta práctica.</p>}
+            </div>
+          )}
+        </section>
+      </div>
+      <p className={'text-xs ' + muted}><Clock size={13} className="mr-1 inline" aria-hidden="true" /> Las horas reales se registran en Bitácora; aquí se muestran horas estimadas.</p>
     </div>
-   </section>
-   <section className={`${panel} min-h-[340px] overflow-y-auto p-4`} >{!selected?<div className="flex h-full min-h-[260px] flex-col gap-4 text-sm text-[var(--text-secondary)]"><div><p className="text-xs font-semibold text-pink-600">Resumen ejecutivo del proyecto</p><h3 className="mt-2 text-xl font-bold">Estado global de práctica profesional</h3><p className="mt-1 text-xs">Selecciona una tarea para editar sus detalles.</p></div><p className="mt-3">{data.tasks.filter(t=>t.status==='done').length} / {data.tasks.length} tareas completadas</p><div className="h-2 rounded-full bg-slate-200 overflow-hidden"><div className="h-full bg-pink-600" style={{width:`${100*data.tasks.filter(t=>t.status==='done').length/Math.max(1,data.tasks.length)}%`}}/></div><div className="grid w-full grid-cols-3 gap-2">{(['todo','doing','done'] as const).map(s=><div key={s} className="rounded-lg border border-[var(--border-soft)] p-3">{({todo:'Por hacer',doing:'En curso',done:'Hecho'})[s]}<p className="text-xl font-semibold">{data.tasks.filter(t=>t.status===s).length}</p></div>)}</div>{data.tasks.find(t=>t.status!=='done')&&<div className="rounded-xl border border-[var(--border-soft)] p-4"><p className="text-xs font-semibold text-indigo-500">Continuar trabajando</p><p className="my-2 font-semibold">{(data.tasks.find(t=>t.status==='doing')??data.tasks.find(t=>t.status==='todo'))?.title}</p><button className="btn-ghost" onClick={()=>onSelect((data.tasks.find(t=>t.status==='doing')??data.tasks.find(t=>t.status==='todo'))?.id??null)}>Abrir tarea →</button></div>}<button className="btn-ghost mt-auto self-end" onClick={onGraph}>Explorar PractiGraph →</button></div>:<div className="space-y-4"><div className="flex items-start justify-between gap-3"><div><p className="text-xs text-[var(--text-secondary)]">Detalle de tarea</p><h3 className="mt-1 text-lg font-semibold">{selected.title}</h3></div><div className="flex gap-2"><button className="btn-ghost" onClick={()=>onEdit(selected)}>Editar</button><button className="btn-ghost" aria-label="Cerrar detalle" onClick={()=>onSelect(null)}>×</button></div></div><div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-[var(--text-secondary)]">Estado</p><p style={{color:statusColor(selected)}}>{statusText(selected)}</p></div><div><p className="text-xs text-[var(--text-secondary)]">Vencimiento</p>{dateCL(selected.due_date)}</div><div><p className="text-xs text-[var(--text-secondary)]">Horas estimadas</p>{selected.planned_hours??'—'}</div><div><p className="text-xs text-[var(--text-secondary)]">Creada</p>{dateCL(selected.created_at)}</div></div><label className="block text-sm">Actividad<select className="input-base mt-1 w-full" value={selected.activity_id??''} onChange={e=>onAssign(selected.id,e.target.value||null)}><option value="">Sin actividad</option>{data.activities.map(a=><option key={a.id} value={a.id}>{a.title} · {data.epics.find(e=>e.id===a.epic_id)?.name??'Sin épica'}</option>)}</select></label><div className="text-xs text-[var(--text-secondary)]">Sprint: {data.sprints.find(s=>s.id===data.activities.find(a=>a.id===selected.activity_id)?.sprint_id)?.name??'Sin sprint'}</div><div className="flex flex-wrap gap-2">{(['todo','doing','done'] as const).map(s=><button key={s} disabled={selected.status===s} className="btn-ghost border border-[var(--border-soft)] disabled:opacity-40" onClick={()=>onStatus(selected,s)}>{({todo:'Por hacer',doing:'En curso',done:'Hecho'} as const)[s]}</button>)}</div><button className="text-sm text-red-500 underline" onClick={()=>onDelete(selected)}>Enviar a papelera</button></div>}</section>
-  </div>
- </div>
+  )
 }
