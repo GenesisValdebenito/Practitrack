@@ -262,7 +262,8 @@ export async function applyImport(
         if (duplicateMode === 'skip' && (
           (sheet === 'Actividades' && activities.has(normalizeLabel(v.title))) ||
           (sheet === 'Tareas' && tasks.has(normalizeLabel(v.title))) ||
-          (sheet === 'Bitácora' && logs.has(logKey(v.fecha, v.descripcion, v.hora_inicio, v.hora_termino)))
+          (sheet === 'Bitácora' && (logs.has(logKey(v.fecha, v.descripcion, v.hora_inicio, v.hora_termino)) ||
+             (Boolean(v.hora_inicio && v.hora_termino) && logs.has(logKey(v.fecha, v.descripcion)))))
         )) {
           outcome.skipped += 1
           continue
@@ -428,7 +429,8 @@ export async function applyImport(
             }
 
             const key = logKey(date, description, start, end)
-            const existing = logs.get(key)
+            // Conserva el registro histórico anterior, aunque aún no tuviera horas detalladas.
+            const existing = logs.get(key) ?? (start && end ? logs.get(logKey(date, description)) : undefined)
             const requested = [
               ...(v.tareas ?? '').split(';').map(name => name.trim()).filter(Boolean),
               ...(v.task?.trim() ? [v.task.trim()] : []),
