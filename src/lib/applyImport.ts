@@ -53,6 +53,11 @@ const SECTION_ORDER = [
   'Planificación',
 ]
 
+function logKey(date: string, description: string, start?: string | null, end?: string | null): string {
+  const base = date + '|' + normalizeLabel(description)
+  return start && end ? base + '|' + start.slice(0, 5) + '|' + end.slice(0, 5) : base
+}
+
 function num(value: string): number | null {
   if (!value.trim()) return null
   const parsed = Number(value.replace(',', '.'))
@@ -192,7 +197,7 @@ export async function applyImport(
     row,
   ]))
   const logs = new Map(logRows.map(row => [
-    `${row.date}|${normalizeLabel(row.task_description)}`,
+    logKey(String(row.date), String(row.task_description), row.start_time ? String(row.start_time) : '', row.end_time ? String(row.end_time) : ''),
     row,
   ]))
   const availability = new Map(availabilityRows.map(row => [
@@ -257,7 +262,7 @@ export async function applyImport(
         if (duplicateMode === 'skip' && (
           (sheet === 'Actividades' && activities.has(normalizeLabel(v.title))) ||
           (sheet === 'Tareas' && tasks.has(normalizeLabel(v.title))) ||
-          (sheet === 'Bitácora' && logs.has(`${v.fecha}|${normalizeLabel(v.descripcion)}`))
+          (sheet === 'Bitácora' && logs.has(logKey(v.fecha, v.descripcion, v.hora_inicio, v.hora_termino)))
         )) {
           outcome.skipped += 1
           continue
@@ -341,14 +346,8 @@ export async function applyImport(
             let activityId: string | null = null
             if (v.activity) {
               const activity = activities.get(normalizeLabel(v.activity))
-              if (activity) activityId = activity.id
-              else {
-                const created = await writeRow('activities', undefined, {
-                  title: v.activity.trim(), activity_date: null,
-                }, true)
-                activityId = created.id
-                activities.set(normalizeLabel(v.activity), { id: activityId, title: v.activity.trim() })
-              }
+              if (!activity) throw new Error(`La agrupación «${v.activity}» no existe. Inclúyela en la hoja Actividades o selecciona una existente.`)
+              activityId = activity.id
             }
 
             const payload: Record<string, unknown> = { title }
@@ -411,12 +410,45 @@ export async function applyImport(
           case 'Bitácora': {
             const date = v.fecha
             const description = v.descripcion.trim()
-            const key = `${date}|${normalizeLabel(description)}`
+            const start = v.hora_inicio ? parseTime(v.hora_inicio) : null
+            const end = v.hora_termino ? parseTime(v.hora_termino) : null
+            if (Boolean(start) !== Boolean(end)) throw new Error('Incluye ambas horas de inicio y término.')
+            const breakMinutes = num(v.colacion_min ?? '') ?? 0
+            if (breakMinutes < 0 || breakMinutes > 300 || !Number.isInteger(breakMinutes)) {
+              throw new Error('La colación debe ser un número entero entre 0 y 300 minutos.')
+            }
+            const importedHours = num(v.horas)
+            if (!importedHours || importedHours <= 0 || importedHours > 24) throw new Error('Las horas deben estar entre 0 y 24.')
+            if (start && end) {
+              const toMinutes = (time: string) => Number(time.slice(0,2)) * 60 + Number(time.slice(3,5))
+              const duration = (toMinutes(end) - toMinutes(start) - breakMinutes) / 60
+              if (duration <= 0 || Math.abs(duration - importedHours) > 0.015) {
+                throw new Error('Las horas importadas no coinciden con inicio, término y colación.')
+              }
+            }
+
+            const key = logKey(date, description, start, end)
             const existing = logs.get(key)
+            const requested = [
+              ...(v.tareas ?? '').split(';').map(name => name.trim()).filter(Boolean),
+              ...(v.task?.trim() ? [v.task.trim()] : []),
+            ]
+            const names = [...new Map(requested.map(name => [normalizeLabel(name), name])).values()]
+            const linkedTasks = names.map(name => {
+              const match = tasks.get(normalizeLabel(name))
+              if (!match) throw new Error('La tarea «' + name + '» no existe. Créala en Tareas o inclúyela en la hoja Tareas.')
+              return match
+            })
+            let activityId: string | null = null
+            if (v.activity?.trim()) {
+              const existingActivity = activities.get(normalizeLabel(v.activity))
+              if (!existingActivity) throw new Error('La agrupación «' + v.activity + '» no existe. Corrige el nombre o deja activity vacío.')
+              activityId = existingActivity.id
+            }
 
             const payload: Record<string, unknown> = {
               date,
-              hours_worked: num(v.horas),
+              hours_worked: importedHours,
               task_description: description,
             }
             if (v.categoria) payload.category = canonicalCategory(v.categoria)
@@ -425,37 +457,42 @@ export async function applyImport(
               payload.category ??= 'Otro'
               payload.is_in_person ??= false
             }
-            let activityId: string | null = null
-            if (v.activity) {
-              const activity = activities.get(normalizeLabel(v.activity))
-              if (activity) activityId = activity.id
-              else {
-                const created = await writeRow('activities', undefined, {
-                  title: v.activity.trim(), activity_date: date,
-                }, true)
-                activityId = created.id
-                activities.set(normalizeLabel(v.activity), { id: created.id, title: v.activity.trim() })
-              }
-              payload.activity_id = activityId
+            if (start && end) {
+              payload.start_time = start
+              payload.end_time = end
+              payload.break_minutes = breakMinutes
             }
-            if (v.task) {
-              const linkedTask = tasks.get(normalizeLabel(v.task))
-              if (!linkedTask) throw new Error(`La tarea «${v.task}» no existe. Inclúyela en la hoja Tareas.`)
-              if (linkedTask.activity_id && activityId && linkedTask.activity_id !== activityId) {
-                throw new Error('La tarea ya pertenece a otra actividad. Revisa la fila.')
-              }
-              payload.task_id = linkedTask.id
-              if (!activityId && linkedTask.activity_id) payload.activity_id = linkedTask.activity_id
-              if (activityId && !linkedTask.activity_id) {
-                const { data: assigned, error: assignError } = await supabase.from('tasks')
-                  .update({ activity_id: activityId }).eq('id', linkedTask.id)
-                  .eq('user_id', userId).eq('practice_id', practiceId).is('activity_id', null).select('id')
-                if (assignError || !assigned?.length) throw new Error(assignError?.message ?? 'No se pudo asignar la actividad.')
-                linkedTask.activity_id = activityId
-              }
-            }
+            if (activityId) payload.activity_id = activityId
+            if (names.length) payload.task_id = linkedTasks[0].id
 
+            // Cada fila se cuenta una vez; los vínculos no añaden horas.
             result = await writeRow('work_logs', existing, payload, true)
+            if (!result.skipped) {
+              const { data: currentLinks, error: readError } = await supabase.from('work_log_tasks')
+                .select('task_id').eq('work_log_id', result.id)
+                .eq('user_id', userId).eq('practice_id', practiceId!)
+              if (readError) throw new Error('No se pudieron revisar los vínculos: ' + readError.message)
+              const present = new Set((currentLinks ?? []).map(link => link.task_id))
+              const intended = new Set(linkedTasks.map(task => task.id))
+              const missing = [...intended].filter(id => !present.has(id))
+              if (missing.length) {
+                const { error: linkError } = await supabase.from('work_log_tasks').insert(
+                  missing.map(taskId => ({
+                    work_log_id: result.id, task_id: taskId, user_id: userId, practice_id: practiceId!,
+                  }))
+                )
+                if (linkError) throw new Error('No se pudieron vincular las tareas: ' + linkError.message)
+              }
+              if (existing && duplicateMode === 'replace') {
+                const extra = [...present].filter(id => !intended.has(id))
+                if (extra.length) {
+                  const { error: removeError } = await supabase.from('work_log_tasks')
+                    .delete().eq('work_log_id', result.id)
+                    .eq('user_id', userId).eq('practice_id', practiceId!).in('task_id', extra)
+                  if (removeError) throw new Error('No se pudieron actualizar los vínculos: ' + removeError.message)
+                }
+              }
+            }
             logs.set(key, { ...existing, ...payload, id: result.id })
             break
           }
