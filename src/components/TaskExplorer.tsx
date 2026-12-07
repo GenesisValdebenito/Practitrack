@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../lib/supabase'
 import { Link } from 'react-router-dom'
 import {
   CalendarDays, Check, ChevronDown, ChevronRight, Clock, Folder,
@@ -35,9 +36,37 @@ export const statusText = (task: WorkTask) =>
 export const statusColor = (task: WorkTask) =>
   overdue(task) ? '#ef4444' : ({ todo: '#94a3b8', doing: '#eab308', done: '#22c55e' } as const)[task.status]
 
+function TaskWorkHours({ taskId, activePracticeId }: { taskId: string; activePracticeId?: string | null }) {
+  const [logs, setLogs] = useState<{ id: string; date: string; hours_worked: number }[]>([])
+  useEffect(() => {
+    let alive = true
+    const fetchLogs = async () => {
+      setLogs([])
+      if (!activePracticeId) return
+      const { data: auth } = await supabase.auth.getUser()
+      if (!auth.user || !alive) return
+      const { data, error } = await supabase.from('work_logs')
+        .select('id,date,hours_worked').eq('task_id', taskId)
+        .eq('user_id', auth.user.id).eq('practice_id', activePracticeId)
+        .order('date', { ascending: false })
+      if (!error && alive) setLogs((data ?? []) as { id: string; date: string; hours_worked: number }[])
+    }
+    void fetchLogs()
+    window.addEventListener('worklogs:changed', fetchLogs)
+    return () => { alive = false; window.removeEventListener('worklogs:changed', fetchLogs) }
+  }, [taskId, activePracticeId])
+  const sum = logs.reduce((acc, log) => acc + Number(log.hours_worked), 0)
+  return <div className="rounded-lg border border-[var(--border-soft)] p-3">
+    <p className="text-sm font-semibold">Horas reales asociadas: {sum.toFixed(2)} h</p>
+    <p className="mt-1 text-xs text-[var(--text-secondary)]">{logs.length} registros de Bitácora · las horas estimadas se muestran por separado</p>
+    {logs.slice(0, 5).map(log => <p key={log.id} className="mt-1 text-xs text-[var(--text-secondary)]">{dateCL(log.date)} · {log.hours_worked} h</p>)}
+  </div>
+}
+
 type GroupKind = 'epic' | 'activity' | 'sprint'
 type Props = {
   data: WorkData
+  activePracticeId?: string | null
   selectedId: string | null
   onSelect: (id: string | null) => void
   onGroup: (kind: GroupKind, id?: string) => void
@@ -56,7 +85,7 @@ const action = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-l
 const selectedStyle = 'bg-[var(--bg-subtle)] font-semibold text-[var(--text-primary)]'
 
 export default function TaskExplorer({
-  data, selectedId, onSelect, onGroup, onGraph, onStatus, onAssign,
+  data, activePracticeId, selectedId, onSelect, onGroup, onGraph, onStatus, onAssign,
   onDelete, onEdit, onNewTask, onNewActivity,
 }: Props) {
   const [search, setSearch] = useState('')
@@ -363,9 +392,10 @@ export default function TaskExplorer({
                   ))}
                 </div>
               </div>
+              <TaskWorkHours taskId={selectedTask.id} activePracticeId={activePracticeId} />
               <div className="flex flex-wrap justify-between gap-2 border-t border-[var(--border-soft)] pt-4">
                 <Link to="/datos" className={action}>Consultar Bitácora en Datos</Link>
-                <button type="button" className={action} onClick={() => window.dispatchEvent(new CustomEvent('quicklog:open', { detail: { description: selectedTask.title } }))}>Registrar horas de esta tarea</button>
+                <button type="button" className={action} onClick={() => window.dispatchEvent(new CustomEvent('quicklog:open', { detail: { description: selectedTask.title, taskId: selectedTask.id } }))}>Registrar horas de esta tarea</button>
                 <button type="button" onClick={() => onEdit(selectedTask)} className={action}><Pencil size={15} /> Editar tarea</button>
                 <button type="button" onClick={() => onDelete(selectedTask)}
                   className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm text-red-600 hover:bg-red-500/10">

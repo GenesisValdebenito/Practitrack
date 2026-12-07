@@ -7,6 +7,9 @@ import { fmt } from '../lib/utils'
 export const LOGS_CHANGED_EVENT = 'worklogs:changed'
 export const OPEN_QUICKLOG_EVENT = 'quicklog:open'
 
+type TaskOption = { id: string; title: string; activity_id: string | null }
+type ActivityOption = { id: string; title: string }
+
 const CATEGORIES = ['Desarrollo', 'Reunión', 'Documentación', 'Investigación', 'Testing', 'Otro']
 
 // Rutas donde el botón flotante NO se muestra
@@ -27,21 +30,62 @@ export default function QuickLogWidget({ activePracticeId }: { activePracticeId?
     const [error, setError] = useState('')
     const [savedMsg, setSavedMsg] = useState(false)
     const [form, setForm] = useState(emptyForm)
+    const [taskId, setTaskId] = useState('')
+    const [activityId, setActivityId] = useState('')
+    const [tasks, setTasks] = useState<TaskOption[]>([])
+    const [activities, setActivities] = useState<ActivityOption[]>([])
+    const [requestedTaskId, setRequestedTaskId] = useState('')
 
     const hidden = HIDDEN_ON.some((p) => pathname.startsWith(p))
 
     // Permite abrir el bloque desde otros lugares (ej. Dashboard)
     useEffect(() => {
         const onOpen = (event: Event) => {
-            const detail = (event as CustomEvent<{ description?: string }>).detail
+            const detail = (event as CustomEvent<{ description?: string; taskId?: string }>).detail
             if (typeof detail?.description === 'string' && detail.description.trim()) {
                 setForm(current => ({ ...current, task_description: detail.description!.trim() }))
             }
+            setRequestedTaskId(detail?.taskId ?? '')
+            setTaskId(detail?.taskId ?? '')
             setOpen(true)
         }
         window.addEventListener(OPEN_QUICKLOG_EVENT, onOpen)
         return () => window.removeEventListener(OPEN_QUICKLOG_EVENT, onOpen)
     }, [])
+
+    // Cargar opciones de la práctica activa, sin cruzar usuarios ni prácticas.
+    useEffect(() => {
+        let active = true
+        setTasks([])
+        setActivities([])
+        setTaskId('')
+        setActivityId('')
+        if (!activePracticeId) return
+        const load = async () => {
+            const { data: auth } = await supabase.auth.getUser()
+            if (!auth.user || !active) return
+            const [t, a] = await Promise.all([
+                supabase.from('tasks').select('id,title,activity_id')
+                    .eq('user_id', auth.user.id).eq('practice_id', activePracticeId).is('deleted_at', null),
+                supabase.from('activities').select('id,title')
+                    .eq('user_id', auth.user.id).eq('practice_id', activePracticeId),
+            ])
+            if (!active) return
+            if (t.error || a.error) {
+                setError(t.error?.message ?? a.error?.message ?? 'No se pudieron cargar las tareas.')
+                return
+            }
+            const taskRows = (t.data ?? []) as TaskOption[]
+            setTasks(taskRows)
+            setActivities((a.data ?? []) as ActivityOption[])
+            if (requestedTaskId && taskRows.some(task => task.id === requestedTaskId)) {
+                setTaskId(requestedTaskId)
+                setActivityId(taskRows.find(task => task.id === requestedTaskId)?.activity_id ?? '')
+            }
+        }
+        void load()
+        return () => { active = false }
+    }, [activePracticeId, requestedTaskId, open])
 
     // Esc cierra el bloque
     useEffect(() => {
@@ -71,7 +115,30 @@ export default function QuickLogWidget({ activePracticeId }: { activePracticeId?
     setSaving(false)
     return setError('Selecciona una práctica para registrar horas.')
 }
-const { error } = await supabase.from('work_logs').insert({ user_id: user.id, practice_id: activePracticeId, ...form })
+let linkedActivityId: string | null = activityId || null
+if (taskId) {
+    const { data: selected, error: taskError } = await supabase.from('tasks')
+        .select('id,activity_id').eq('id', taskId)
+        .eq('user_id', user.id).eq('practice_id', activePracticeId)
+        .is('deleted_at', null).maybeSingle()
+    if (taskError || !selected) {
+        setSaving(false)
+        return setError(taskError?.message ?? 'La tarea no pertenece a esta práctica.')
+    }
+    linkedActivityId = selected.activity_id ?? null
+} else if (linkedActivityId) {
+    const { data: activity, error: activityError } = await supabase.from('activities')
+        .select('id').eq('id', linkedActivityId)
+        .eq('user_id', user.id).eq('practice_id', activePracticeId).maybeSingle()
+    if (activityError || !activity) {
+        setSaving(false)
+        return setError(activityError?.message ?? 'La actividad no pertenece a esta práctica.')
+    }
+}
+const { error } = await supabase.from('work_logs').insert({
+    user_id: user.id, practice_id: activePracticeId, ...form,
+    task_id: taskId || null, activity_id: linkedActivityId,
+})
         
         setSaving(false)
         if (error) return setError(error.message)
@@ -115,6 +182,29 @@ const { error } = await supabase.from('work_logs').insert({ user_id: user.id, pr
                             required
                             autoFocus
                         />
+                    </div>
+
+                    <div className="space-y-2">
+                        <label className="block text-xs font-medium text-[var(--text-secondary)]">Vincular a tarea (opcional)
+                            <select className="input-base mt-1 w-full" value={taskId} onChange={(e) => {
+                                const value = e.target.value
+                                setTaskId(value)
+                                setRequestedTaskId(value)
+                                const found = tasks.find(item => item.id === value)
+                                if (found) setActivityId(found.activity_id ?? '')
+                            }}>
+                                <option value="">Sin tarea específica</option>
+                                {tasks.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+                            </select>
+                        </label>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)]">Actividad organizativa (opcional)
+                            <select className="input-base mt-1 w-full" value={taskId ? tasks.find(t => t.id === taskId)?.activity_id ?? '' : activityId}
+                                disabled={Boolean(taskId)} onChange={(e) => setActivityId(e.target.value)}>
+                                <option value="">Sin actividad</option>
+                                {activities.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+                            </select>
+                        </label>
+                        <p className="text-xs text-[var(--text-secondary)]">Las horas se registran solo después de guardar este formulario.</p>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">

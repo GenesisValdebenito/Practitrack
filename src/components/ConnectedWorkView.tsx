@@ -75,7 +75,7 @@ export default function ConnectedWorkView({ activePracticeId }: { activePractice
       <span className="text-xs text-[var(--text-secondary)]">{taskStatus(task.status)}</span>
       <Link className="text-xs font-medium text-[var(--color-brand-500)] underline" to={'/tareas?tarea=' + encodeURIComponent(task.id)}>Abrir</Link>
       <button type="button" className="btn-ghost text-xs" onClick={() =>
-        window.dispatchEvent(new CustomEvent(OPEN_QUICKLOG_EVENT, { detail: { description: task.title } }))}>
+        window.dispatchEvent(new CustomEvent(OPEN_QUICKLOG_EVENT, { detail: { description: task.title, taskId: task.id } }))}>
         Registrar horas
       </button>
     </div>
