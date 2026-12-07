@@ -399,10 +399,15 @@ export default function Data({ activePracticeId }: DataProps) {
                             : 'Historial real del trabajo realizado. Cada actividad suma exactamente sus horas una sola vez.'}
                     </p>
                 </div>
-                {view === 'bitacora' && <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_QUICKLOG_EVENT))}
-                    className="btn-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-2">
-                    <Plus size={16} aria-hidden="true" /> Registrar actividad
-                </button>}
+                {view === 'bitacora' && <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" className="btn-ghost min-h-11 border border-[var(--border-soft)]" onClick={() => setShowTrash(value => !value)}>
+                        {showTrash ? 'Ocultar papelera' : 'Papelera'}
+                    </button>
+                    <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_QUICKLOG_EVENT))}
+                        className="btn-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-2">
+                        <Plus size={16} aria-hidden="true" /> Registrar actividad
+                    </button>
+                </div>}
             </div>
 
             {/* Pestañas de la sección de datos */}
