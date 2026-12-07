@@ -19,7 +19,7 @@ export type WorkTask = {
   log_id?: string | null
 }
 export type WorkEpic = { id: string; name: string; category?: string | null; description?: string | null }
-export type WorkActivity = { id: string; title: string; epic_id: string | null; sprint_id: string | null }
+export type WorkActivity = { id: string; title: string; epic_id: string | null; sprint_id: string | null; activity_date?: string | null }
 export type WorkSprint = { id: string; name: string; status: 'open' | 'closed'; start_date: string; end_date: string; description?: string | null }
 export type WorkData = { tasks: WorkTask[]; epics: WorkEpic[]; activities: WorkActivity[]; sprints: WorkSprint[] }
 
@@ -430,6 +430,7 @@ export default function TaskExplorer({
               <div>
                 <p className={'text-xs ' + muted}>Actividad · {epicMap.get(selectedActivity.epic_id ?? '')?.name ?? 'Sin épica'}</p>
                 <h3 className="mt-1 break-words text-xl font-semibold">{selectedActivity.title}</h3>
+                <p className={'mt-1 text-xs ' + muted}>Fecha de actividad: {dateCL(selectedActivity.activity_date)}</p>
                 <p className={'mt-2 text-xs ' + muted}>
                   Sprint: {data.sprints.find(sprint => sprint.id === selectedActivity.sprint_id)?.name ?? 'Sin sprint'}
                 </p>
