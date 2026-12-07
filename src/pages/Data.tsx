@@ -1,10 +1,11 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { CalendarDays, Clock3, Plus, Pencil, ListChecks } from 'lucide-react'
 import { exportExcel, exportPdf } from '../lib/exportLogs'
 import { supabase } from '../lib/supabase'
 import { useProfile } from '../hooks/useProfile'
-import { LOGS_CHANGED_EVENT } from '../components/QuickLogWidget'
+import { LOGS_CHANGED_EVENT, OPEN_QUICKLOG_EVENT } from '../components/QuickLogWidget'
 import TaskTrash from '../components/TaskTrash'
 import DataImporter from '../components/DataImporter'
 import ConnectedWorkView from '../components/ConnectedWorkView'
@@ -22,6 +23,9 @@ type Log = {
     is_in_person: boolean
     task_id?: string | null
     activity_id?: string | null
+    start_time?: string | null
+    end_time?: string | null
+    break_minutes?: number | null
 }
 
 type ModalityFilter = 'all' | 'in_person' | 'remote'
@@ -40,6 +44,7 @@ export default function Data({ activePracticeId }: DataProps) {
     const { profile } = useProfile()
 
     const [logs, setLogs] = useState<Log[]>([])
+    const [taskLinks, setTaskLinks] = useState<Record<string, { id: string; title: string }[]>>({})
     const [loadingLogs, setLoadingLogs] = useState(true)
 
     // Filtros
@@ -104,6 +109,26 @@ export default function Data({ activePracticeId }: DataProps) {
                 setLogs([])
             } else {
                 setLogs((data ?? []) as Log[])
+                // Los vínculos son independientes de las horas para no multiplicar los totales.
+                const logIds = (data ?? []).map(log => log.id)
+                const links: Record<string, { id: string; title: string }[]> = {}
+                if (logIds.length && activePracticeId) {
+                    const { data: mapping, error: mappingError } = await supabase.from('work_log_tasks')
+                        .select('work_log_id,task_id')
+                        .eq('user_id', user.id).eq('practice_id', activePracticeId)
+                    const { data: namedTasks, error: tasksError } = await supabase.from('tasks')
+                        .select('id,title')
+                        .eq('user_id', user.id).eq('practice_id', activePracticeId)
+                    if (!mappingError && !tasksError) {
+                        const names = new Map((namedTasks ?? []).map(task => [task.id, task.title]))
+                        for (const link of mapping ?? []) {
+                            if (!logIds.includes(link.work_log_id)) continue
+                            if (!links[link.work_log_id]) links[link.work_log_id] = []
+                            links[link.work_log_id].push({ id: link.task_id, title: names.get(link.task_id) ?? 'Tarea eliminada' })
+                        }
+                    }
+                }
+                if (!cancelled) setTaskLinks(links)
             }
 
             setLoadingLogs(false)
@@ -362,42 +387,22 @@ export default function Data({ activePracticeId }: DataProps) {
     return (
         <div className="space-y-6">
 
-            {/* Encabezado */}
+            {/* Encabezado y acceso al registro central */}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-primary">
-                        {view === 'importar'
-                            ? 'Importar datos'
-                            : 'Datos y Gestión de Bitácora'}
+                    <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+                        {view === 'importar' ? 'Importar datos' : 'Datos y registro de actividades'}
                     </h1>
-
-                    <p className="mt-1 text-sm text-secondary">
+                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
                         {view === 'importar'
-                            ? 'Carga tu archivo, revisa los registros y elige el destino de la importación.'
-                            : 'Consulta tus registros, revisa las horas de práctica e importa o exporta información.'}
+                            ? 'Importa y revisa la información de tu práctica.'
+                            : 'Historial real del trabajo realizado. Cada actividad suma exactamente sus horas una sola vez.'}
                     </p>
                 </div>
-
-                {view === 'bitacora' && (
-                    <div className="flex flex-wrap gap-2 no-print">
-                        <button
-                            type="button"
-                            onClick={() => setShowTrash(prev => !prev)}
-                            className="btn-ghost border border-[var(--border-soft)]"
-                        >
-                            {showTrash ? 'Ocultar papelera' : 'Papelera'}
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => window.print()}
-                            disabled={logs.length === 0}
-                            className="btn-primary"
-                        >
-                            Imprimir resumen
-                        </button>
-                    </div>
-                )}
+                {view === 'bitacora' && <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_QUICKLOG_EVENT))}
+                    className="btn-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-2">
+                    <Plus size={16} aria-hidden="true" /> Registrar actividad
+                </button>}
             </div>
 
             {/* Pestañas de la sección de datos */}
@@ -469,329 +474,124 @@ export default function Data({ activePracticeId }: DataProps) {
                 </div>
             </div>
 
-            {/* Resumen métrico */}
-            <section className="card space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] pb-3">
-                    <div>
-                        <h2 className="text-base font-semibold text-primary">
-                            Resumen Métrico General
-                        </h2>
-                        <p className="mt-1 text-xs text-muted">
-                            Total acumulado y avance de tu práctica.
-                        </p>
+            {/* Vista resumida de actividades reales */}
+            <section aria-label="Resumen de actividades" className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-medium text-[var(--text-secondary)]">Horas reales acumuladas</p>
+                        <Clock3 size={17} className="text-[var(--text-secondary)]" aria-hidden="true" />
                     </div>
-
-                    <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">
-                        {metrics.percentage}% completado
-                    </span>
+                    <p className="mt-2 text-2xl font-semibold text-[var(--text-primary)]">{metrics.totalHours} <span className="text-sm font-normal text-[var(--text-secondary)]">horas</span></p>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">{metrics.remainingHours} h restantes de {metrics.requiredHours} h</p>
                 </div>
-
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-
-                    <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] p-3.5">
-                        <p className="text-xs text-muted">
-                            Horas Registradas
-                        </p>
-                        <p className="mt-1 text-xl font-bold text-primary">
-                            {metrics.totalHours}
-                            <span className="ml-1 text-xs font-normal text-muted">
-                                / {metrics.requiredHours}h
-                            </span>
-                        </p>
-                        <p className="mt-1 text-[11px] text-muted">
-                            {metrics.remainingHours}h restantes
-                        </p>
+                <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-medium text-[var(--text-secondary)]">Actividades registradas</p>
+                        <CalendarDays size={17} className="text-[var(--text-secondary)]" aria-hidden="true" />
                     </div>
-
-                    <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] p-3.5">
-                        <p className="text-xs text-muted">
-                            Modalidad
-                        </p>
-                        <p className="mt-1 text-sm font-semibold text-primary">
-                            🏢 {metrics.inPersonHours}h presencial
-                        </p>
-                        <p className="mt-1 text-sm font-semibold text-primary">
-                            🏠 {metrics.remoteHours}h remoto
-                        </p>
+                    <p className="mt-2 text-2xl font-semibold text-[var(--text-primary)]">{metrics.totalEntries}</p>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">Registros de trabajo, sin duplicar horas por tarea</p>
+                </div>
+                <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-medium text-[var(--text-secondary)]">Horas por modalidad</p>
+                        <ListChecks size={17} className="text-[var(--text-secondary)]" aria-hidden="true" />
                     </div>
-
-                    <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] p-3.5">
-                        <p className="text-xs text-muted">
-                            Actividades
-                        </p>
-                        <p className="mt-1 text-xl font-bold text-primary">
-                            {metrics.totalEntries}
-                        </p>
-                        <p className="mt-1 text-[11px] text-muted">
-                            en {metrics.uniqueDays} días registrados
-                        </p>
-                    </div>
-
-                    <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] p-3.5">
-                        <p className="text-xs text-muted">
-                            Promedio Diario
-                        </p>
-                        <p className="mt-1 text-xl font-bold text-primary">
-                            {metrics.avgPerDay}
-                            <span className="ml-1 text-xs font-normal text-muted">
-                                h/día
-                            </span>
-                        </p>
-                        <p className="mt-1 text-[11px] text-muted">
-                            Días con actividad
-                        </p>
+                    <div className="mt-2 space-y-1 text-sm">
+                        <div className="flex justify-between gap-2"><span className="text-[var(--text-secondary)]">Presencial</span><strong>{metrics.inPersonHours} h</strong></div>
+                        <div className="flex justify-between gap-2"><span className="text-[var(--text-secondary)]">Remoto</span><strong>{metrics.remoteHours} h</strong></div>
                     </div>
                 </div>
-
-                {/* Barra de progreso */}
-                <div>
-                    <div className="mb-2 flex justify-between gap-2 text-xs text-muted">
-                        <span>
-                            Progreso hacia las {metrics.requiredHours} horas
-                        </span>
-                        <span className="font-semibold text-brand-600">
-                            {metrics.percentage}%
-                        </span>
-                    </div>
-
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                        <div
-                            className="h-full rounded-full transition-all duration-500"
-                            style={{
-                                width: `${Math.min(
-                                    100,
-                                    Number(metrics.percentage)
-                                )}%`,
-                                background:
-                                    'linear-gradient(90deg, var(--color-brand-600), var(--color-brand-400))',
-                            }}
-                        />
-                    </div>
-                </div>
-
-                {/* Categorías */}
-                {Object.keys(metrics.byCategory).length > 0 && (
-                    <div className="border-t border-[var(--border-soft)] pt-3">
-                        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-secondary">
-                            Horas por categoría
-                        </h3>
-
-                        <div className="flex flex-wrap gap-2">
-                            {Object.entries(metrics.byCategory).map(
-                                ([category, hours]) => {
-                                    const percentage = metrics.totalHours > 0
-                                        ? (
-                                            (hours / metrics.totalHours) * 100
-                                        ).toFixed(0)
-                                        : '0'
-
-                                    return (
-                                        <div
-                                            key={category}
-                                            className="flex items-center gap-2 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-3 py-2 text-xs"
-                                        >
-                                            <span className="font-medium text-primary">
-                                                {category}:
-                                            </span>
-                                            <span className="font-semibold text-brand-600">
-                                                {hours}h
-                                            </span>
-                                            <span className="text-muted">
-                                                ({percentage}%)
-                                            </span>
-                                        </div>
-                                    )
-                                }
-                            )}
-                        </div>
-                    </div>
-                )}
             </section>
 
-            {/* Explorador de bitácora */}
-            <section className="card space-y-4">
-                <div className="flex flex-col gap-3 border-b border-[var(--border-soft)] pb-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <h2 className="text-base font-semibold text-primary">
-                                {showOnlyLatest5
-                                    ? 'Últimos 5 registros de horas'
-                                    : 'Registros de horas trabajadas'}
-                            </h2>
-
-                            <p className="mt-1 text-xs text-muted">
-                                Mostrando {displayedLogs.length} de{' '}
-                                {filteredLogs.length} registros
-                            </p>
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={() => setShowOnlyLatest5(prev => !prev)}
-                            className="btn-ghost border border-[var(--border-soft)] text-xs"
-                        >
-                            {showOnlyLatest5
-                                ? 'Ver todos los registros'
-                                : 'Mostrar últimas 5'}
-                        </button>
+            {/* Actividades registradas: tarjetas compactas con detalle y acciones */}
+            <section className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 className="text-sm font-semibold text-[var(--text-primary)]">Historial de actividades ({filteredLogs.length})</h2>
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">Cada actividad suma sus horas una sola vez.</p>
                     </div>
-
-                    {/* Filtros */}
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 no-print">
-                        <input
-                            type="search"
-                            placeholder="Buscar registro de horas..."
-                            value={searchQuery}
-                            onChange={e => setSearchQuery(e.target.value)}
-                            className="input-base w-full text-xs"
-                        />
-
-                        <select
-                            value={selectedCategory}
-                            onChange={e => setSelectedCategory(e.target.value)}
-                            className="input-base w-full text-xs"
-                        >
-                            {CATEGORIES.map(category => (
-                                <option key={category} value={category}>
-                                    {category}
-                                </option>
-                            ))}
-                        </select>
-
-                        <select
-                            value={selectedModality}
-                            onChange={e =>
-                                setSelectedModality(
-                                    e.target.value as ModalityFilter
-                                )
-                            }
-                            className="input-base w-full text-xs"
-                        >
-                            <option value="all">Todas las modalidades</option>
-                            <option value="in_person">Presencial</option>
-                            <option value="remote">Remoto</option>
-                        </select>
-
-                        <button
-                            type="button"
-                            onClick={() =>
-                                setSortOrder(prev =>
-                                    prev === 'desc' ? 'asc' : 'desc'
-                                )
-                            }
-                            className="btn-ghost border border-[var(--border-soft)] text-xs"
-                        >
-                            {sortOrder === 'desc'
-                                ? 'Recientes ↓'
-                                : 'Antiguos ↑'}
-                        </button>
-                    </div>
+                    <button type="button" onClick={() => setShowOnlyLatest5(value => !value)}
+                        className="btn-ghost min-h-9 border border-[var(--border-soft)] text-xs">
+                        {showOnlyLatest5 ? 'Ver todos' : 'Ver últimos 5'}
+                    </button>
                 </div>
-
-                {loadError && (
-                    <p
-                        role="alert"
-                        className="rounded-lg border border-red-500/30 p-3 text-sm text-red-500"
-                    >
-                        Error al cargar registros: {loadError}
-                    </p>
-                )}
-
-                {loadingLogs ? (
-                    <p className="py-8 text-center text-sm text-muted">
-                        Cargando registros...
-                    </p>
-                ) : displayedLogs.length === 0 ? (
-                    <div className="py-8 text-center">
-                        <p className="text-sm text-muted">
-                            No se encontraron registros.
-                        </p>
-                        <p className="mt-1 text-xs text-muted">
-                            Puedes registrar horas o revisar tus filtros.
-                        </p>
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto rounded-lg border border-[var(--border-soft)]">
-                        <table className="w-full text-left text-xs">
-                            <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-subtle)] text-secondary">
-                                <tr>
-                                    <th className="px-3 py-3 font-medium">Fecha</th>
-                                    <th className="px-3 py-3 font-medium">Descripción</th>
-                                    <th className="px-3 py-3 font-medium">Vínculo</th>
-                                    <th className="px-3 py-3 font-medium">Categoría</th>
-                                    <th className="px-3 py-3 font-medium">Modalidad</th>
-                                    <th className="px-3 py-3 text-right font-medium">Horas</th>
-                                    <th className="px-3 py-3 text-right font-medium no-print">Acciones</th>
-                                </tr>
-                            </thead>
-
-                            <tbody className="divide-y divide-[var(--border-soft)]">
-                                {displayedLogs.map(log => (
-                                    <tr
-                                        key={log.id}
-                                        className="transition-colors hover:bg-[var(--bg-hover)]"
-                                    >
-                                        <td className="whitespace-nowrap px-3 py-3 font-medium text-primary">
-                                            {log.date}
-                                        </td>
-
-                                        <td className="max-w-xs break-words px-3 py-3 text-primary">
-                                            {log.task_description}
-                                        </td>
-
-                                        <td className="px-3 py-3 text-xs">
-                                            {log.task_id ? <Link to={'/tareas?tarea=' + encodeURIComponent(log.task_id)} className="text-brand-600 underline">Ver tarea</Link>
-                                                : log.activity_id ? <Link to={'/tareas?actividad=' + encodeURIComponent(log.activity_id)} className="text-brand-600 underline">Ver actividad</Link>
-                                                : <span className="text-muted">Sin vínculo</span>}
-                                        </td>
-                                        <td className="px-3 py-3">
-                                            <span className="rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-2 py-1 text-secondary">
-                                                {log.category || 'Otro'}
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 no-print">
+                    <label className="sr-only" htmlFor="log-search">Buscar actividades</label>
+                    <input id="log-search" type="search" className="input-base" placeholder="Buscar actividad..."
+                        value={searchQuery} onChange={event => setSearchQuery(event.target.value)} />
+                    <label className="sr-only" htmlFor="log-category">Categoría</label>
+                    <select id="log-category" className="input-base" value={selectedCategory}
+                        onChange={event => setSelectedCategory(event.target.value)}>
+                        {CATEGORIES.map(category => <option key={category} value={category}>{category}</option>)}
+                    </select>
+                    <label className="sr-only" htmlFor="log-modality">Modalidad</label>
+                    <select id="log-modality" className="input-base" value={selectedModality}
+                        onChange={event => setSelectedModality(event.target.value as ModalityFilter)}>
+                        <option value="all">Todas las modalidades</option>
+                        <option value="in_person">Presencial</option>
+                        <option value="remote">Remoto</option>
+                    </select>
+                    <button type="button" className="btn-ghost min-h-10 border border-[var(--border-soft)] text-xs"
+                        onClick={() => setSortOrder(value => value === 'desc' ? 'asc' : 'desc')}>
+                        {sortOrder === 'desc' ? 'Más recientes primero' : 'Más antiguos primero'}
+                    </button>
+                </div>
+                {loadError && <p role="alert" className="rounded-lg border border-red-500/30 p-3 text-sm text-red-600">{loadError}</p>}
+                {loadingLogs ? <p className="py-6 text-sm text-[var(--text-secondary)]">Cargando actividades...</p>
+                    : !displayedLogs.length ? <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] px-4 py-8 text-center text-sm text-[var(--text-secondary)]">No hay actividades que coincidan con los filtros.</div>
+                    : <div className="space-y-3">
+                        {displayedLogs.map(log => {
+                            const linkedTasks = taskLinks[log.id] ?? []
+                            const displayTasks = linkedTasks.length ? linkedTasks : log.task_id
+                                ? [{ id: log.task_id, title: 'Ver tarea relacionada' }] : []
+                            const formattedDate = new Date(log.date + 'T12:00:00').toLocaleDateString('es-CL', {
+                                day: 'numeric', month: 'long', year: 'numeric',
+                            })
+                            return (
+                                <article key={log.id} className="flex flex-col gap-4 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-4 sm:flex-row sm:items-start sm:justify-between">
+                                    <div className="min-w-0 flex-1 space-y-2">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <h3 className="text-sm font-semibold text-[var(--text-primary)]">{formattedDate}</h3>
+                                            <span className="rounded-md border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
+                                                {log.is_in_person ? 'Presencial' : 'Remoto'}
                                             </span>
-                                        </td>
-
-                                        <td className="whitespace-nowrap px-3 py-3 text-secondary">
-                                            {log.is_in_person
-                                                ? '🏢 Presencial'
-                                                : '🏠 Remoto'}
-                                        </td>
-
-                                        <td className="whitespace-nowrap px-3 py-3 text-right font-semibold text-primary">
-                                            {log.hours_worked} h
-                                        </td>
-
-                                        <td className="whitespace-nowrap px-3 py-3 text-right no-print">
-                                            <div className="inline-flex gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setEditingLog(log)}
-                                                    className="rounded-lg border border-[var(--border-soft)] px-2 py-1 text-secondary hover:bg-[var(--bg-subtle)]"
-                                                    title="Modificar registro"
-                                                >
-                                                    Editar
-                                                </button>
-
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        void handleDeleteLog(log.id)
-                                                    }
-                                                    disabled={deletingId === log.id}
-                                                    className="rounded-lg border border-red-500/30 px-2 py-1 text-red-500 hover:bg-red-500/10 disabled:opacity-50"
-                                                    title="Eliminar registro"
-                                                >
-                                                    {deletingId === log.id
-                                                        ? 'Eliminando...'
-                                                        : 'Eliminar'}
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
+                                            {log.start_time && log.end_time && <span className="text-xs text-[var(--text-secondary)]">
+                                                {log.start_time.slice(0,5)} – {log.end_time.slice(0,5)}
+                                                {log.break_minutes ? ' (' + log.break_minutes + ' min colación)' : ''}
+                                            </span>}
+                                        </div>
+                                        <p className="text-sm text-[var(--text-primary)]">{log.task_description}</p>
+                                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                            <span className="text-[var(--text-secondary)]">Tareas realizadas:</span>
+                                            {displayTasks.length ? displayTasks.map(task => (
+                                                <Link key={task.id} to={'/tareas?tarea=' + encodeURIComponent(task.id)}
+                                                    className="rounded-md border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-2 py-1 text-[var(--text-primary)] hover:border-[var(--border-strong)]">
+                                                    {task.title}
+                                                </Link>
+                                            )) : <span className="italic text-[var(--text-muted)]">Sin tareas vinculadas</span>}
+                                        </div>
+                                    </div>
+                                    <div className="flex shrink-0 flex-row items-center justify-between gap-3 sm:flex-col sm:items-end">
+                                        <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-3 py-2 text-right">
+                                            <span className="block text-[10px] font-medium text-[var(--text-secondary)]">Total trabajado</span>
+                                            <strong className="text-base">{log.hours_worked} h</strong>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <button type="button" className="inline-flex min-h-9 items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                                onClick={() => setEditingLog(log)}>
+                                                <Pencil size={13} aria-hidden="true" /> Ver / Editar
+                                            </button>
+                                            <button type="button" className="text-xs text-red-600 hover:underline"
+                                                disabled={deletingId === log.id} onClick={() => void handleDeleteLog(log.id)}>
+                                                {deletingId === log.id ? 'Eliminando...' : 'Eliminar'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </article>
+                            )
+                        })}
+                    </div>}
             </section>
 
             {/* Modal de edición */}
