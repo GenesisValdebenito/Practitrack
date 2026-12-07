@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { CalendarDays, Clock3, Plus, Search, X } from 'lucide-react'
+import { Clock3, Plus, Search, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { fmt } from '../lib/utils'
 
