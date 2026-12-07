@@ -308,6 +308,12 @@ export default function WorkspaceResetPanel({
   )
   const sectionButton = (key: 'backup' | 'reset' | 'delete') =>
     () => setActiveSection(previous => previous === key ? null : key)
+  const openBackup = () => setActiveSection('backup')
+  const missingSteps = [
+    !backupReady ? 'Descarga y verifica el Excel en Copia de seguridad.' : null,
+    confirmation !== name ? 'Escribe el nombre exacto de la práctica.' : null,
+    !acknowledged ? 'Marca la confirmación de que guardaste el respaldo.' : null,
+  ].filter((step): step is string => Boolean(step))
 
   return <section className={panel + ' space-y-4'}>
     <div>
@@ -372,9 +378,13 @@ export default function WorkspaceResetPanel({
           <ShieldAlert size={17} className="mt-0.5 shrink-0" />
           <p>Se borrarán los registros de esta práctica. Podrás recuperarlos desde un respaldo Excel verificado.</p>
         </div>
-        {!backupReady && <p className="rounded-lg bg-[var(--bg-subtle)] p-3 text-sm text-[var(--text-secondary)]">
-          Antes de continuar, abre <strong>Copia de seguridad</strong>, descarga un Excel nuevo y vuelve a cargar ese mismo archivo para comprobarlo.
-        </p>}
+        {!backupReady && <div className="space-y-2 rounded-lg bg-[var(--bg-subtle)] p-3 text-sm">
+          <p className="font-medium">Falta verificar la copia de seguridad.</p>
+          <p className="text-[var(--text-secondary)]">Antes de reiniciar, descarga el Excel y vuelve a seleccionarlo para comprobarlo.</p>
+          <button type="button" onClick={openBackup} className="btn-ghost min-h-10 border border-[var(--border-soft)]">
+            Ir a Copia de seguridad
+          </button>
+        </div>}
         <label className="block text-sm font-medium">Escribe el nombre exacto de la práctica
           <input className="input-base mt-1 w-full" value={confirmation}
             onChange={event => setConfirmation(event.target.value)} placeholder={name || 'Nombre de la práctica'} />
@@ -383,6 +393,10 @@ export default function WorkspaceResetPanel({
           <input type="checkbox" className="mt-1" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
           <span>Confirmo que he guardado una copia Excel de esta práctica.</span>
         </label>
+        {!canReset && !resetFinished && <div role="status" className="rounded-lg border border-[var(--border-soft)] p-3 text-xs text-[var(--text-secondary)]">
+          <p className="font-semibold text-[var(--text-primary)]">Para habilitar «Reiniciar práctica»:</p>
+          <ul className="mt-2 list-inside list-disc space-y-1">{missingSteps.map(step => <li key={step}>{step}</li>)}</ul>
+        </div>}
         <button type="button" disabled={!canReset || resetFinished} onClick={() => void reset()}
           className="min-h-11 rounded-lg border border-red-500/50 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40">
           Reiniciar esta práctica
@@ -403,9 +417,11 @@ export default function WorkspaceResetPanel({
           <p className="text-sm text-[var(--text-secondary)]">
             Se eliminarán tanto la ficha de la práctica como su información. La copia Excel no puede recrear automáticamente una práctica eliminada.
           </p>
-          {!backupReady && <p className="rounded-lg bg-[var(--bg-subtle)] p-3 text-sm text-[var(--text-secondary)]">
-            Antes de eliminar, descarga y verifica una copia nueva desde <strong>Copia de seguridad</strong>.
-          </p>}
+          {!backupReady && <div className="space-y-2 rounded-lg bg-[var(--bg-subtle)] p-3 text-sm">
+            <p className="font-medium">Primero verifica una copia de seguridad.</p>
+            <p className="text-[var(--text-secondary)]">Descarga el archivo Excel y vuelve a cargarlo para comprobarlo.</p>
+            <button type="button" onClick={openBackup} className="btn-ghost min-h-10 border border-[var(--border-soft)]">Ir a Copia de seguridad</button>
+          </div>}
           <label className="block text-sm font-medium">Escribe el nombre exacto para eliminarla
             <input className="input-base mt-1 w-full" value={deleteConfirmation}
               onChange={event => setDeleteConfirmation(event.target.value)} placeholder={name || 'Nombre exacto'} />
@@ -414,6 +430,9 @@ export default function WorkspaceResetPanel({
             <input type="checkbox" className="mt-1" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
             <span>Confirmo que he guardado el respaldo y que deseo eliminar la práctica.</span>
           </label>
+          {(!canReset || deleteConfirmation !== name) && !resetFinished && <p role="status" className="text-xs text-[var(--text-secondary)]">
+            Para eliminar, necesitas una copia Excel verificada, ambas confirmaciones y escribir el nombre exacto.
+          </p>}
           <button type="button" disabled={!canReset || resetFinished || deleteConfirmation !== name}
             onClick={() => void deletePractice()}
             className="min-h-11 rounded-lg border border-red-500/60 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40">
