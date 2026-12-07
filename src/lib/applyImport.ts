@@ -485,7 +485,8 @@ export async function applyImport(
                 )
                 if (linkError) throw new Error('No se pudieron vincular las tareas: ' + linkError.message)
               }
-              if (existing && duplicateMode === 'replace') {
+              // En archivos antiguos con columnas vacías, conservar asociaciones previas.
+              if (existing && duplicateMode === 'replace' && names.length) {
                 const extra = [...present].filter(id => !intended.has(id))
                 if (extra.length) {
                   const { error: removeError } = await supabase.from('work_log_tasks')
