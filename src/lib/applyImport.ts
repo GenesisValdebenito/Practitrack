@@ -166,8 +166,8 @@ export async function applyImport(
   ] = await Promise.all([
     sheets.has('Épicas') || sheets.has('Actividades') ? fetchExisting('epics', true) : Promise.resolve([]),
     sheets.has('Sprints') || sheets.has('Actividades') ? fetchExisting('sprints', true) : Promise.resolve([]),
-    sheets.has('Actividades') || sheets.has('Tareas') ? fetchExisting('activities', true) : Promise.resolve([]),
-    sheets.has('Tareas') || sheets.has('Planificación')
+    sheets.has('Actividades') || sheets.has('Tareas') || sheets.has('Bitácora') ? fetchExisting('activities', true) : Promise.resolve([]),
+    sheets.has('Tareas') || sheets.has('Planificación') || sheets.has('Bitácora')
       ? (async () => {
           let query = supabase.from('tasks').select('*')
             .eq('user_id', userId).is('deleted_at', null)
@@ -253,6 +253,15 @@ export async function applyImport(
       const v = row.values
 
       try {
+        // Saltar antes de resolver asociaciones evita crear actividades por una fila omitida.
+        if (duplicateMode === 'skip' && (
+          (sheet === 'Actividades' && activities.has(normalizeLabel(v.title))) ||
+          (sheet === 'Tareas' && tasks.has(normalizeLabel(v.title))) ||
+          (sheet === 'Bitácora' && logs.has(`${v.fecha}|${normalizeLabel(v.descripcion)}`))
+        )) {
+          outcome.skipped += 1
+          continue
+        }
         let result: { id: string; created: boolean; skipped: boolean }
 
         switch (sheet) {
