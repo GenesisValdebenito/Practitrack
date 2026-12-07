@@ -13,7 +13,7 @@ const HIDDEN_ON = ['/configuracion', '/perfil']
 const formatHours = (value: number) => Number(value.toFixed(2)).toLocaleString('es-CL')
 const defaultForm = () => ({
   date: fmt(new Date()), start: '09:00', end: '10:00', breakMinutes: 0,
-  description: '', category: 'Desarrollo', isInPerson: false,
+  description: '', category: 'Otro', isInPerson: false,
 })
 
 export default function QuickLogWidget({ activePracticeId }: { activePracticeId?: string | null }) {
@@ -283,6 +283,20 @@ export default function QuickLogWidget({ activePracticeId }: { activePracticeId?
                   placeholder="Ej.: Trabajé en el desarrollo del sistema, integración de API y pruebas..." />
                 <span className="mt-1 block text-xs font-normal text-[var(--text-secondary)]">La descripción no genera tareas ni actividades adicionales.</span>
               </label>
+
+              <details className="rounded-lg border border-[var(--border-soft)]">
+                <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-[var(--text-secondary)]">Categoría (opcional)</summary>
+                <div className="border-t border-[var(--border-soft)] p-3">
+                  <label className="block text-xs font-medium">Tipo de actividad
+                    <select className="input-base mt-1" value={form.category}
+                      onChange={event => setForm(current => ({ ...current, category: event.target.value }))}>
+                      {['Otro', 'Desarrollo', 'Reunión', 'Documentación', 'Investigación', 'Testing'].map(category => (
+                        <option key={category} value={category}>{category}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </details>
 
               <section aria-label="Tareas realizadas" className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
