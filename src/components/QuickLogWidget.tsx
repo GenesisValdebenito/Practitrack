@@ -142,6 +142,14 @@ export default function QuickLogWidget({ activePracticeId }: { activePracticeId?
     try {
       const { data: auth } = await supabase.auth.getUser()
       if (!auth.user) throw new Error('Sesión no disponible.')
+      // Evita guardar dos veces exactamente el mismo trabajo por un doble clic o reintento.
+      const { data: duplicate, error: duplicateError } = await supabase.from('work_logs')
+        .select('id').eq('user_id', auth.user.id).eq('practice_id', activePracticeId)
+        .eq('date', form.date).eq('start_time', form.start).eq('end_time', form.end)
+        .eq('task_description', form.description.trim()).limit(1)
+      if (duplicateError) throw duplicateError
+      if (duplicate?.length) throw new Error('Este registro ya existe con la misma fecha, horario y descripción. Puedes editarlo desde Datos.')
+
       const { data: inserted, error: insertError } = await supabase.from('work_logs').insert({
         user_id: auth.user.id,
         practice_id: activePracticeId,
