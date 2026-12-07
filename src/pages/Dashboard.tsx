@@ -29,6 +29,26 @@ type Log = {
   task_description: string
 }
 
+type DashboardTask = {
+  id: string
+  title: string
+  status: 'todo' | 'doing' | 'done'
+  due_date: string | null
+  activity_id: string | null
+  created_at: string
+}
+
+type DashboardActivity = {
+  id: string
+  title: string
+  epic_id: string | null
+}
+
+type DashboardEpic = {
+  id: string
+  name: string
+}
+
 type HeatDay = {
   date: string
   hours: number
@@ -150,6 +170,9 @@ export default function Dashboard({
 
   const [logs, setLogs] = useState<Log[]>([])
   const [pending, setPending] = useState(0)
+  const [workTasks, setWorkTasks] = useState<DashboardTask[]>([])
+  const [workActivities, setWorkActivities] = useState<DashboardActivity[]>([])
+  const [workEpics, setWorkEpics] = useState<DashboardEpic[]>([])
   const [dataLoading, setDataLoading] = useState(true)
   const [dataError, setDataError] = useState('')
 
@@ -190,6 +213,9 @@ export default function Dashboard({
     // anterior mientras se carga la nueva.
     setLogs([])
     setPending(0)
+    setWorkTasks([])
+    setWorkActivities([])
+    setWorkEpics([])
 
     if (!activePracticeId) {
       setDataLoading(false)
@@ -206,7 +232,7 @@ export default function Dashboard({
         throw new Error('No hay una sesión válida.')
       }
 
-      const [logsResult, tasksResult] =
+      const [logsResult, tasksResult, activitiesResult, epicsResult] =
         await Promise.all([
           supabase
             .from('work_logs')
@@ -217,26 +243,37 @@ export default function Dashboard({
 
           supabase
             .from('tasks')
-            .select('id', {
-              count: 'exact',
-              head: true,
-            })
+            .select('id,title,status,due_date,activity_id,created_at')
             .eq('user_id', user.id)
             .eq('practice_id', activePracticeId)
             .is('deleted_at', null)
-            .neq('status', 'done'),
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('activities')
+            .select('id,title,epic_id')
+            .eq('user_id', user.id)
+            .eq('practice_id', activePracticeId),
+          supabase
+            .from('epics')
+            .select('id,name')
+            .eq('user_id', user.id)
+            .eq('practice_id', activePracticeId),
         ])
 
       if (logsResult.error) {
         throw logsResult.error
       }
 
-      if (tasksResult.error) {
-        throw tasksResult.error
-      }
+      if (tasksResult.error) throw tasksResult.error
+      if (activitiesResult.error) throw activitiesResult.error
+      if (epicsResult.error) throw epicsResult.error
 
+      const currentTasks = (tasksResult.data ?? []) as DashboardTask[]
       setLogs(logsResult.data ?? [])
-      setPending(tasksResult.count ?? 0)
+      setWorkTasks(currentTasks)
+      setWorkActivities((activitiesResult.data ?? []) as DashboardActivity[])
+      setWorkEpics((epicsResult.data ?? []) as DashboardEpic[])
+      setPending(currentTasks.filter(task => task.status !== 'done').length)
     } catch (error) {
       console.error(
         'Error al cargar Dashboard:',
@@ -607,6 +644,112 @@ export default function Dashboard({
             <Heatmap weeks={heatmap} />
           </div>
         </div>
+      </div>
+
+      <div className="card space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-primary">Resultados del trabajo</h2>
+            <p className="mt-1 text-sm text-muted">
+              Épicas, actividades y tareas de la práctica seleccionada.
+            </p>
+          </div>
+          <a href="/tasks" className="btn-ghost border border-[var(--border-soft)] text-sm">
+            Abrir tareas
+          </a>
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] p-3">
+            <p className="text-xs text-muted">Épicas</p>
+            <p className="mt-1 text-2xl font-semibold text-primary">{workEpics.length}</p>
+          </div>
+          <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] p-3">
+            <p className="text-xs text-muted">Actividades</p>
+            <p className="mt-1 text-2xl font-semibold text-primary">{workActivities.length}</p>
+          </div>
+          <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] p-3">
+            <p className="text-xs text-muted">Tareas</p>
+            <p className="mt-1 text-2xl font-semibold text-primary">{workTasks.length}</p>
+          </div>
+          <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] p-3">
+            <p className="text-xs text-muted">Completadas</p>
+            <p className="mt-1 text-2xl font-semibold text-primary">
+              {workTasks.filter(task => task.status === 'done').length}
+            </p>
+          </div>
+        </div>
+        {workTasks.length > 0 && (
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+              <span className="font-medium text-primary">Progreso de tareas</span>
+              <span className="font-semibold text-primary">
+                {Math.round(100 * workTasks.filter(task => task.status === 'done').length / workTasks.length)}%
+              </span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]" role="progressbar"
+              aria-label="Progreso de tareas" aria-valuemin={0} aria-valuemax={100}
+              aria-valuenow={Math.round(100 * workTasks.filter(task => task.status === 'done').length / workTasks.length)}>
+              <div className="h-full rounded-full bg-[var(--color-brand-500)]" style={{
+                width: `${100 * workTasks.filter(task => task.status === 'done').length / workTasks.length}%`,
+              }} />
+            </div>
+          </div>
+        )}
+        {workActivities.length > 0 && (
+          <div>
+            <h3 className="mb-2 text-sm font-semibold text-primary">Actividades por épica</h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {workEpics.map(epic => {
+                const group = workActivities.filter(activity => activity.epic_id === epic.id)
+                return (
+                  <div key={epic.id} className="rounded-lg border border-[var(--border-soft)] p-3">
+                    <p className="truncate text-sm font-medium text-primary" title={epic.name}>{epic.name}</p>
+                    <p className="mt-1 text-xs text-muted">
+                      {group.length} actividades · {workTasks.filter(task => group.some(activity => activity.id === task.activity_id)).length} tareas
+                    </p>
+                  </div>
+                )
+              })}
+              {(() => {
+                const ungrouped = workActivities.filter(activity =>
+                  !activity.epic_id || !workEpics.some(epic => epic.id === activity.epic_id))
+                return ungrouped.length ? (
+                  <div className="rounded-lg border border-[var(--border-soft)] p-3">
+                    <p className="text-sm font-medium text-primary">Actividades sin épica</p>
+                    <p className="mt-1 text-xs text-muted">{ungrouped.length} actividades · {workTasks.filter(task => ungrouped.some(activity => activity.id === task.activity_id)).length} tareas</p>
+                  </div>
+                ) : null
+              })()}
+            </div>
+          </div>
+        )}
+        {workTasks.length > 0 ? (
+          <div>
+            <h3 className="mb-2 text-sm font-semibold text-primary">Tareas recientes</h3>
+            <ul className="divide-y divide-[var(--border-soft)]">
+              {workTasks.slice(0, 5).map(task => (
+                <li key={task.id} className="flex min-w-0 items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-primary" title={task.title}>{task.title}</p>
+                    <p className="truncate text-xs text-muted">
+                      {workActivities.find(activity => activity.id === task.activity_id)?.title ?? 'Sin actividad'}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs text-secondary">
+                    {task.status === 'done' ? 'Hecho' : task.status === 'doing' ? 'En curso' : 'Por hacer'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="rounded-lg bg-[var(--bg-subtle)] p-4 text-sm text-muted">
+            Aún no hay tareas registradas en esta práctica. Las actividades y épicas existentes se muestran arriba.
+          </p>
+        )}
+        <p className="text-xs text-muted">
+          Estos resultados se calculan desde Tareas. Las horas efectivamente trabajadas siguen registrándose en Bitácora.
+        </p>
       </div>
 
       <div className="card">
