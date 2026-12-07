@@ -6,7 +6,7 @@ import { LOGS_CHANGED_EVENT } from './QuickLogWidget'
 
 const TABLES = [
   'epics', 'sprints', 'activities', 'tasks', 'work_logs', 'task_planning',
-  'schedules', 'schedule_blocks', 'availability_periods', 'pizarra_notes', 'activity_task_history',
+  'schedules', 'schedule_blocks', 'availability_periods', 'pizarra_notes', 'activity_task_history', 'work_log_tasks',
 ] as const
 type TableName = typeof TABLES[number]
 type Row = Record<string, unknown>
@@ -24,7 +24,7 @@ const DESCRIPTION: Record<TableName, string> = {
   epics: 'Épicas', sprints: 'Sprints', activities: 'Actividades', tasks: 'Tareas',
   work_logs: 'Bitácora', task_planning: 'Planificación', schedules: 'Horarios',
   schedule_blocks: 'Bloques horarios', availability_periods: 'Disponibilidad',
-  pizarra_notes: 'Pizarra', activity_task_history: 'Historial de tareas',
+  pizarra_notes: 'Pizarra', activity_task_history: 'Historial de tareas', work_log_tasks: 'Vínculos de tareas',
 }
 const panel = 'rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5'
 
@@ -178,7 +178,14 @@ export default function WorkspaceResetPanel({
     const tables = {} as Record<TableName, Row[]>
     for (const table of TABLES) {
       const sheet = wb.Sheets[table]
-      if (!sheet) throw new Error('Falta la hoja ' + table + '.')
+      if (!sheet) {
+        // Respaldos anteriores a la selección múltiple no contienen esta hoja.
+        if (table === 'work_log_tasks') {
+          tables[table] = []
+          continue
+        }
+        throw new Error('Falta la hoja ' + table + '.')
+      }
       const items = XLSX.utils.sheet_to_json<{ record_json: string }>(sheet, { raw: true, defval: '' })
       tables[table] = items.map(item => {
         const parsed = JSON.parse(String(item.record_json)) as Row
