@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FileSpreadsheet, RotateCcw, Trash2, ChevronRight, CheckCircle2, ShieldAlert } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { supabase } from '../lib/supabase'
@@ -46,6 +46,25 @@ export default function WorkspaceResetPanel({
   const [acknowledged, setAcknowledged] = useState(false)
   const [resetFinished, setResetFinished] = useState(false)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
+  useEffect(() => {
+    let active = true
+    setName('')
+    setConfirmation('')
+    setDeleteConfirmation('')
+    setAcknowledged(false)
+    setDownloaded(null)
+    setVerified(null)
+    if (activePracticeId) {
+      void (async () => {
+        const { data: auth } = await supabase.auth.getUser()
+        if (!auth.user || !active) return
+        const { data: practice } = await supabase.from('practices')
+          .select('name').eq('id', activePracticeId).eq('user_id', auth.user.id).maybeSingle()
+        if (active && practice) setName(practice.name)
+      })()
+    }
+    return () => { active = false }
+  }, [activePracticeId])
 
   const ownPractice = async () => {
     if (!activePracticeId) throw new Error('Selecciona una práctica para continuar.')
@@ -209,46 +228,53 @@ export default function WorkspaceResetPanel({
     finally { setBusy(false) }
   }
 
-  const canReset = Boolean(
-    activePracticeId && downloaded && verified &&
-    downloaded.backup_id === verified.backup_id &&
-    JSON.stringify(downloaded.tables) === JSON.stringify(verified.tables) &&
-    confirmation === name && acknowledged && !busy,
-  )
+  const canReset = Boolean(activePracticeId && name && confirmation === name && acknowledged && !busy)
+  const canDelete = Boolean(allowDelete && activePracticeId && name &&
+    deleteConfirmation === name && acknowledged && !busy)
 
   const reset = async () => {
-    if (!canReset || !verified) return
-    if (!window.confirm('Se eliminarán los registros del espacio de práctica seleccionado. ¿Confirmas que guardaste el Excel y deseas continuar?')) return
+    if (!canReset) return
+    if (!window.confirm(
+      'Se eliminarán todos los registros de esta práctica, pero conservarás su ficha. ' +
+      (backupReady ? 'Hay una copia Excel verificada en esta sesión. ' : 'No verificaste una copia Excel en esta sesión; podrías perder los datos definitivamente. ') +
+      '¿Confirmas que quieres reiniciar?'
+    )) return
     setBusy(true); setError(''); setNotice('')
     try {
+      const { practice } = await ownPractice()
       const { error } = await supabase.rpc('reset_practice_workspace', {
-        p_practice_id: verified.practice_id,
-        p_practice_name: verified.practice_name,
-        p_expected_counts: verified.counts,
+        p_practice_id: practice.id,
+        p_practice_name: practice.name,
+        p_expected_counts: backupReady && verified ? verified.counts : null,
       })
       if (error) throw error
       setResetFinished(true)
-      setNotice('Espacio restablecido. Guarda el archivo Excel: puedes recuperarlo desde esta sección.')
+      setNotice(backupReady ? 'Práctica reiniciada. Conserva tu Excel para restaurar los registros.' : 'Práctica reiniciada sin copia Excel verificada en esta sesión.')
       window.dispatchEvent(new Event(LOGS_CHANGED_EVENT))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo restablecer la práctica.') }
     finally { setBusy(false) }
   }
 
   const deletePractice = async () => {
-    if (!allowDelete || !canReset || !verified || deleteConfirmation !== verified.practice_name) return
-    if (!window.confirm('Se eliminará definitivamente la práctica «' + verified.practice_name + '», incluyendo sus registros. Este proceso no se puede deshacer desde esta pantalla. ¿Continuar?')) return
+    if (!canDelete) return
+    if (!window.confirm(
+      'Se eliminará definitivamente la práctica «' + name + '» y sus registros. ' +
+      (backupReady ? 'Hay una copia Excel verificada en esta sesión. ' : 'No verificaste una copia Excel en esta sesión. ') +
+      'La práctica eliminada no puede recrearse automáticamente desde ese archivo. ¿Confirmas la eliminación?'
+    )) return
     setBusy(true); setError(''); setNotice('')
     try {
+      const { practice } = await ownPractice()
       const { error } = await supabase.rpc('delete_practice_after_backup', {
-        p_practice_id: verified.practice_id,
-        p_practice_name: verified.practice_name,
-        p_expected_counts: verified.counts,
+        p_practice_id: practice.id,
+        p_practice_name: practice.name,
+        p_expected_counts: backupReady && verified ? verified.counts : null,
       })
       if (error) throw error
       window.dispatchEvent(new Event(LOGS_CHANGED_EVENT))
       onPracticeDeleted?.()
       setResetFinished(true)
-      setNotice('Práctica eliminada. Conserva el respaldo Excel descargado.')
+      setNotice('Práctica eliminada. Las demás prácticas y tu cuenta se conservaron.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo eliminar la práctica.')
     } finally { setBusy(false) }
@@ -310,9 +336,9 @@ export default function WorkspaceResetPanel({
     () => setActiveSection(previous => previous === key ? null : key)
   const openBackup = () => setActiveSection('backup')
   const missingSteps = [
-    !backupReady ? 'Descarga y verifica el Excel en Copia de seguridad.' : null,
+    !name ? 'No se pudo cargar el nombre de esta práctica.' : null,
     confirmation !== name ? 'Escribe el nombre exacto de la práctica.' : null,
-    !acknowledged ? 'Marca la confirmación de que guardaste el respaldo.' : null,
+    !acknowledged ? 'Confirma que comprendes que se eliminarán los registros.' : null,
   ].filter((step): step is string => Boolean(step))
 
   return <section className={panel + ' space-y-4'}>
@@ -329,7 +355,7 @@ export default function WorkspaceResetPanel({
         <FileSpreadsheet size={20} className="shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold">Copia de seguridad</span>
-          <span className="mt-1 block text-xs text-[var(--text-secondary)]">Descargar, verificar o recuperar tus registros.</span>
+          <span className="mt-1 block text-xs text-[var(--text-secondary)]">Opcional: descargar, verificar o recuperar tus registros.</span>
         </span>
         {backupReady && <CheckCircle2 size={16} className="shrink-0 text-green-600" aria-label="Respaldo verificado" />}
         <ChevronRight size={17} className={'shrink-0 transition-transform ' + (activeSection === 'backup' ? 'rotate-90' : '')} />
@@ -376,13 +402,13 @@ export default function WorkspaceResetPanel({
       {activeSection === 'reset' && <div className="space-y-4 border-t border-[var(--border-soft)] p-4">
         <div className="flex items-start gap-2 text-sm text-[var(--text-secondary)]">
           <ShieldAlert size={17} className="mt-0.5 shrink-0" />
-          <p>Se borrarán los registros de esta práctica. Podrás recuperarlos desde un respaldo Excel verificado.</p>
+          <p>Se borrarán los registros de esta práctica. El respaldo Excel es opcional, pero sin él podrías perderlos permanentemente.</p>
         </div>
         {!backupReady && <div className="space-y-2 rounded-lg bg-[var(--bg-subtle)] p-3 text-sm">
-          <p className="font-medium">Falta verificar la copia de seguridad.</p>
-          <p className="text-[var(--text-secondary)]">Antes de reiniciar, descarga el Excel y vuelve a seleccionarlo para comprobarlo.</p>
+          <p className="font-medium">Copia de seguridad opcional</p>
+          <p className="text-[var(--text-secondary)]">Puedes reiniciar sin volver a subir tu Excel. Te recomendamos conservarlo para recuperar tus registros.</p>
           <button type="button" onClick={openBackup} className="btn-ghost min-h-10 border border-[var(--border-soft)]">
-            Ir a Copia de seguridad
+            Crear o verificar una copia
           </button>
         </div>}
         <label className="block text-sm font-medium">Escribe el nombre exacto de la práctica
@@ -391,7 +417,7 @@ export default function WorkspaceResetPanel({
         </label>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
-          <span>Confirmo que he guardado una copia Excel de esta práctica.</span>
+          <span>Entiendo que se eliminarán los registros y que sin un respaldo podría no recuperarlos.</span>
         </label>
         {!canReset && !resetFinished && <div role="status" className="rounded-lg border border-[var(--border-soft)] p-3 text-xs text-[var(--text-secondary)]">
           <p className="font-semibold text-[var(--text-primary)]">Para habilitar «Reiniciar práctica»:</p>
@@ -415,25 +441,25 @@ export default function WorkspaceResetPanel({
         </button>
         {activeSection === 'delete' && <div className="space-y-4 border-t border-[var(--border-soft)] p-4">
           <p className="text-sm text-[var(--text-secondary)]">
-            Se eliminarán tanto la ficha de la práctica como su información. La copia Excel no puede recrear automáticamente una práctica eliminada.
+            Se eliminarán la práctica y todos sus registros. La copia Excel es opcional, pero no permite recrear automáticamente una práctica eliminada.
           </p>
           {!backupReady && <div className="space-y-2 rounded-lg bg-[var(--bg-subtle)] p-3 text-sm">
-            <p className="font-medium">Primero verifica una copia de seguridad.</p>
-            <p className="text-[var(--text-secondary)]">Descarga el archivo Excel y vuelve a cargarlo para comprobarlo.</p>
-            <button type="button" onClick={openBackup} className="btn-ghost min-h-10 border border-[var(--border-soft)]">Ir a Copia de seguridad</button>
-          </div>}
+            <p className="font-medium">Copia de seguridad opcional</p>
+            <p className="text-[var(--text-secondary)]">Puedes eliminar sin volver a subir el Excel, pero no podrás recuperar esta práctica automáticamente.</p>
+            <button type="button" onClick={openBackup} className="btn-ghost min-h-10 border border-[var(--border-soft)]">Descargar copia recomendada</button>
+          </div>
           <label className="block text-sm font-medium">Escribe el nombre exacto para eliminarla
             <input className="input-base mt-1 w-full" value={deleteConfirmation}
               onChange={event => setDeleteConfirmation(event.target.value)} placeholder={name || 'Nombre exacto'} />
           </label>
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-1" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
-            <span>Confirmo que he guardado el respaldo y que deseo eliminar la práctica.</span>
+            <span>Entiendo que eliminar esta práctica podría causar una pérdida definitiva de sus datos.</span>
           </label>
-          {(!canReset || deleteConfirmation !== name) && !resetFinished && <p role="status" className="text-xs text-[var(--text-secondary)]">
-            Para eliminar, necesitas una copia Excel verificada, ambas confirmaciones y escribir el nombre exacto.
+          {!canDelete && !resetFinished && <p role="status" className="text-xs text-[var(--text-secondary)]">
+            Para eliminar, escribe el nombre exacto y marca la confirmación. El Excel es opcional.
           </p>}
-          <button type="button" disabled={!canReset || resetFinished || deleteConfirmation !== name}
+          <button type="button" disabled={!canDelete || resetFinished}
             onClick={() => void deletePractice()}
             className="min-h-11 rounded-lg border border-red-500/60 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40">
             Eliminar definitivamente
