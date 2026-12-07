@@ -19,6 +19,7 @@ export type SectionOutcome = {
   sheet: string
   created: number
   updated: number
+  skipped: number
   failed: number
   errors: string[]
 }
@@ -27,6 +28,7 @@ export type ImportOutcome = {
   sections: SectionOutcome[]
   created: number
   updated: number
+  skipped: number
   failed: number
 }
 
@@ -116,6 +118,7 @@ function canonicalCategory(value: string): string {
 export async function applyImport(
   rows: ImportRow[],
   practiceId: string | null,
+  duplicateMode: 'skip' | 'replace' = 'skip',
 ): Promise<ImportOutcome> {
   const { data: auth, error: authError } = await supabase.auth.getUser()
   if (authError || !auth.user) {
@@ -206,8 +209,9 @@ export async function applyImport(
     existing: Existing | undefined,
     payload: Record<string, unknown>,
     scoped: boolean,
-  ): Promise<{ id: string; created: boolean }> {
+  ): Promise<{ id: string; created: boolean; skipped: boolean }> {
     if (existing) {
+      if (duplicateMode === 'skip') return { id: existing.id, created: false, skipped: true }
       let query = supabase.from(table).update(payload)
         .eq('id', existing.id).eq('user_id', userId)
       if (scoped && practiceId) query = query.eq('practice_id', practiceId)
@@ -216,7 +220,7 @@ export async function applyImport(
       if (!data?.length) {
         throw new Error('El registro ya no existe o no tienes permiso para editarlo.')
       }
-      return { id: existing.id, created: false }
+      return { id: existing.id, created: false, skipped: false }
     }
 
     const insertPayload = {
@@ -227,7 +231,7 @@ export async function applyImport(
     const { data, error } = await supabase
       .from(table).insert(insertPayload).select('id').single()
     if (error) throw new Error(error.message)
-    return { id: data.id as string, created: true }
+    return { id: data.id as string, created: true, skipped: false }
   }
 
   const outcomes: SectionOutcome[] = []
@@ -240,6 +244,7 @@ export async function applyImport(
       sheet,
       created: 0,
       updated: 0,
+      skipped: 0,
       failed: 0,
       errors: [],
     }
@@ -248,7 +253,7 @@ export async function applyImport(
       const v = row.values
 
       try {
-        let result: { id: string; created: boolean }
+        let result: { id: string; created: boolean; skipped: boolean }
 
         switch (sheet) {
           case 'Épicas': {
@@ -308,13 +313,12 @@ export async function applyImport(
               sprintId = sprint.id
             }
 
-            // description/activity_date/status de la plantilla no se guardan:
-            // la plataforma todavía no usa esas columnas en actividades.
             const payload: Record<string, unknown> = {
               title,
               epic_id: epicId,
               sprint_id: sprintId,
             }
+            if (v.activity_date) payload.activity_date = v.activity_date
 
             result = await writeRow('activities', existing, payload, true)
             activities.set(normalizeLabel(title), { ...existing, ...payload, id: result.id })
@@ -328,10 +332,14 @@ export async function applyImport(
             let activityId: string | null = null
             if (v.activity) {
               const activity = activities.get(normalizeLabel(v.activity))
-              if (!activity) {
-                throw new Error(`La actividad «${v.activity}» no existe. Inclúyela en la hoja Actividades o créala en el backlog.`)
+              if (activity) activityId = activity.id
+              else {
+                const created = await writeRow('activities', undefined, {
+                  title: v.activity.trim(), activity_date: v.due_date || new Date().toISOString().slice(0,10),
+                }, true)
+                activityId = created.id
+                activities.set(normalizeLabel(v.activity), { id: activityId, title: v.activity.trim() })
               }
-              activityId = activity.id
             }
 
             const payload: Record<string, unknown> = { title }
@@ -408,6 +416,35 @@ export async function applyImport(
               payload.category ??= 'Otro'
               payload.is_in_person ??= false
             }
+            let activityId: string | null = null
+            if (v.activity) {
+              const activity = activities.get(normalizeLabel(v.activity))
+              if (activity) activityId = activity.id
+              else {
+                const created = await writeRow('activities', undefined, {
+                  title: v.activity.trim(), activity_date: date,
+                }, true)
+                activityId = created.id
+                activities.set(normalizeLabel(v.activity), { id: created.id, title: v.activity.trim() })
+              }
+              payload.activity_id = activityId
+            }
+            if (v.task) {
+              const linkedTask = tasks.get(normalizeLabel(v.task))
+              if (!linkedTask) throw new Error(`La tarea «${v.task}» no existe. Inclúyela en la hoja Tareas.`)
+              if (linkedTask.activity_id && activityId && linkedTask.activity_id !== activityId) {
+                throw new Error('La tarea ya pertenece a otra actividad. Revisa la fila.')
+              }
+              payload.task_id = linkedTask.id
+              if (!activityId && linkedTask.activity_id) payload.activity_id = linkedTask.activity_id
+              if (activityId && !linkedTask.activity_id) {
+                const { data: assigned, error: assignError } = await supabase.from('tasks')
+                  .update({ activity_id: activityId }).eq('id', linkedTask.id)
+                  .eq('user_id', userId).eq('practice_id', practiceId).is('activity_id', null).select('id')
+                if (assignError || !assigned?.length) throw new Error(assignError?.message ?? 'No se pudo asignar la actividad.')
+                linkedTask.activity_id = activityId
+              }
+            }
 
             result = await writeRow('work_logs', existing, payload, true)
             logs.set(key, { ...existing, ...payload, id: result.id })
@@ -468,7 +505,8 @@ export async function applyImport(
             throw new Error(`Sección no soportada: ${sheet}`)
         }
 
-        if (result.created) outcome.created += 1
+        if (result.skipped) outcome.skipped += 1
+        else if (result.created) outcome.created += 1
         else outcome.updated += 1
       } catch (err) {
         outcome.failed += 1
@@ -485,6 +523,7 @@ export async function applyImport(
     sections: outcomes,
     created: outcomes.reduce((total, section) => total + section.created, 0),
     updated: outcomes.reduce((total, section) => total + section.updated, 0),
+    skipped: outcomes.reduce((total, section) => total + section.skipped, 0),
     failed: outcomes.reduce((total, section) => total + section.failed, 0),
   }
 }
