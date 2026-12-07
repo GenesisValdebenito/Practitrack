@@ -521,7 +521,9 @@ export default function Data({ activePracticeId }: DataProps) {
                         {showOnlyLatest5 ? 'Ver todos' : 'Ver últimos 5'}
                     </button>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 no-print">
+                <details className="no-print rounded-lg border border-[var(--border-soft)] bg-[var(--bg-card)]">
+                    <summary className="cursor-pointer px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)]">Buscar y filtrar actividades</summary>
+                    <div className="grid gap-2 border-t border-[var(--border-soft)] p-3 sm:grid-cols-2 lg:grid-cols-4">
                     <label className="sr-only" htmlFor="log-search">Buscar actividades</label>
                     <input id="log-search" type="search" className="input-base" placeholder="Buscar actividad..."
                         value={searchQuery} onChange={event => setSearchQuery(event.target.value)} />
@@ -541,7 +543,8 @@ export default function Data({ activePracticeId }: DataProps) {
                         onClick={() => setSortOrder(value => value === 'desc' ? 'asc' : 'desc')}>
                         {sortOrder === 'desc' ? 'Más recientes primero' : 'Más antiguos primero'}
                     </button>
-                </div>
+                    </div>
+                </details>
                 {loadError && <p role="alert" className="rounded-lg border border-red-500/30 p-3 text-sm text-red-600">{loadError}</p>}
                 {loadingLogs ? <p className="py-6 text-sm text-[var(--text-secondary)]">Cargando actividades...</p>
                     : !displayedLogs.length ? <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] px-4 py-8 text-center text-sm text-[var(--text-secondary)]">No hay actividades que coincidan con los filtros.</div>
@@ -771,19 +774,12 @@ export default function Data({ activePracticeId }: DataProps) {
                 </div>
             )}
 
-            {/* Exportaciones existentes */}
-            <section className="card space-y-4 no-print">
-                <div>
-                    <h2 className="text-base font-semibold text-primary">
-                        Exportar archivos
-                    </h2>
+            {/* Exportaciones disponibles sin ocupar el primer plano */}
+            <details className="card no-print">
+                <summary className="cursor-pointer text-sm font-semibold text-[var(--text-primary)]">Exportar actividades (Excel o PDF)</summary>
+                <p className="mt-2 text-xs text-[var(--text-secondary)]">Descarga tu bitácora para respaldo o entrega.</p>
 
-                    <p className="mt-1 text-sm text-secondary">
-                        Descarga tu bitácora para respaldo o entrega.
-                    </p>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     <button
                         type="button"
                         onClick={() =>
@@ -830,11 +826,11 @@ export default function Data({ activePracticeId }: DataProps) {
                 </div>
 
                 {logs.length === 0 && (
-                    <p className="text-center text-xs text-muted">
+                    <p className="mt-3 text-center text-xs text-muted">
                         Registra horas primero para habilitar las exportaciones.
                     </p>
                 )}
-            </section>
+            </details>
                 </>
             )}
 
