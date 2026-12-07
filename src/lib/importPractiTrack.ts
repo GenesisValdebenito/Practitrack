@@ -7,7 +7,7 @@ export const IMPORT_SECTIONS = [
   { sheet: 'Actividades', fields: ['title', 'sprint', 'epic', 'activity_date'] },
   { sheet: 'Tareas', fields: ['title', 'status', 'due_date', 'planned_hours', 'category', 'is_in_person', 'activity'] },
   { sheet: 'Horario', fields: ['title', 'day_of_week', 'start_time', 'end_time', 'break_minutes', 'modality', 'effective_from', 'effective_to'] },
-  { sheet: 'Bitácora', fields: ['fecha', 'horas', 'descripcion', 'categoria', 'presencial', 'activity', 'task'] },
+  { sheet: 'Bitácora', fields: ['fecha', 'horas', 'descripcion', 'categoria', 'presencial', 'hora_inicio', 'hora_termino', 'colacion_min', 'tareas', 'task', 'activity'] },
   { sheet: 'Disponibilidad', fields: ['start_date', 'end_date', 'hours_per_week', 'description'] },
   { sheet: 'Planificación', fields: ['task', 'planned_date', 'planned_hours', 'notes'] },
 ] as const
@@ -152,6 +152,8 @@ const required: Record<string, string[]> = {
   'Planificación': ['task', 'planned_date'],
 }
 
+const OPTIONAL_HEADER_FIELDS = new Set(['hora_inicio', 'hora_termino', 'colacion_min', 'tareas', 'task', 'activity'])
+
 const dateFields = new Set([
   'start_date', 'end_date', 'due_date', 'activity_date',
   'effective_from', 'effective_to', 'planned_date', 'fecha',
@@ -275,6 +277,35 @@ export function validateRow(row: ImportRow): string[] {
   }
 
   if (row.sheet === 'Bitácora') {
+    const startRaw = row.values.hora_inicio ?? ''
+    const endRaw = row.values.hora_termino ?? ''
+    const start = startRaw ? parseTimeValue(startRaw) : null
+    const end = endRaw ? parseTimeValue(endRaw) : null
+    if (startRaw && !start) errors.push('Hora de inicio inválida. Usa HH:MM')
+    if (endRaw && !end) errors.push('Hora de término inválida. Usa HH:MM')
+    if (Boolean(startRaw) !== Boolean(endRaw)) {
+      errors.push('Indica ambas horas (inicio y término) o deja ambas vacías')
+    }
+    if (start && end && end <= start) errors.push('La hora de término debe ser posterior a la de inicio')
+    const breakRaw = row.values.colacion_min ?? ''
+    const breakMinutes = breakRaw.trim() ? Number(breakRaw.replace(',', '.')) : 0
+    if (breakRaw && (!Number.isInteger(breakMinutes) || breakMinutes < 0 || breakMinutes > 300)) {
+      errors.push('Colación inválida. Usa minutos enteros entre 0 y 300')
+    }
+    if (start && end && Number.isFinite(breakMinutes)) {
+      const begin = Number(start.slice(0, 2)) * 60 + Number(start.slice(3))
+      const finish = Number(end.slice(0, 2)) * 60 + Number(end.slice(3))
+      const computed = (finish - begin - breakMinutes) / 60
+      const hours = Number((row.values.horas ?? '').replace(',', '.'))
+      if (computed <= 0) errors.push('El tiempo trabajado debe ser positivo después de descontar la colación')
+      if (Number.isFinite(hours) && Math.abs(computed - hours) > 0.015) {
+        errors.push('Las horas no coinciden con inicio, término y colación. Corrige la fila')
+      }
+    }
+    const taskNames = (row.values.tareas ?? '').split(';').map(value => value.trim()).filter(Boolean)
+    if (new Set(taskNames.map(normalizeLabel)).size !== taskNames.length) {
+      errors.push('Una tarea aparece repetida en la lista de tareas')
+    }
     if (row.values.categoria && !normalizeLogCategory(row.values.categoria)) {
       errors.push(`Categoría inválida: ${row.values.categoria}. Usa una de: ${LOG_CATEGORIES.join(', ')}`)
     }
@@ -334,7 +365,7 @@ export async function parsePractiTrackFile(
     const expected = section.fields as readonly string[]
 
     const missing = expected.filter(
-      field => !headers.includes(normalize(field)),
+      field => !OPTIONAL_HEADER_FIELDS.has(field) && !headers.includes(normalize(field)),
     )
 
     if (missing.length > 0) {
@@ -348,7 +379,7 @@ export async function parsePractiTrackFile(
 
       expected.forEach(field => {
         const position = headers.indexOf(normalize(field))
-        const raw = cellValue(cells[position])
+        const raw = position < 0 ? '' : cellValue(cells[position])
         values[field] = dateFields.has(field)
           ? normalizeDate(raw)
           : raw
@@ -392,7 +423,13 @@ export function downloadPractiTrackTemplate() {
     ['5. En Actividades, Tareas y Planificación, los vínculos (sprint, epic, activity, task) deben coincidir con el nombre exacto usado en su hoja.'],
     ['6. Mira la hoja "Ejemplos" para ver una fila de cada sección.'],
     ['7. Al detectar un duplicado, elige si deseas omitir o reemplazar; también puedes editar la fila antes de importar.'],
-    ['8. Actividades: activity_date es la fecha asociada a la actividad. Bitácora: activity y task enlazan el registro con la planificación.'],
+    ['8. Bitácora = actividades reales realizadas. Escribe horas reales UNA sola vez por fila.'],
+    ['9. En Bitácora puedes usar hora_inicio, hora_termino y colacion_min. Si incluyes las dos horas, el total de horas debe coincidir con el turno menos la colación.'],
+    ['10. Bitácora > tareas: escribe los nombres EXACTOS de tareas existentes separados por punto y coma (;). Ej.: Crear tablas; Probar API.'],
+    ['11. Las tareas pueden existir previamente en PractiTrack o estar en la hoja Tareas de este mismo archivo. No se crean tareas automáticamente desde las descripciones.'],
+    ['12. Los campos task y activity se conservan por compatibilidad con archivos anteriores. En nuevos archivos utiliza tareas; no necesitas activity.'],
+    ['13. La hoja Actividades corresponde a la agrupación antigua del módulo Tareas. Puedes dejarla vacía. Los registros reales se importan en Bitácora.'],
+    ['14. Si una tarea o agrupación indicada no existe, se mostrará un error para corregir la fila; no se generarán vínculos automáticos.'],
     [''],
     ['VALORES PERMITIDOS'],
     [`Épicas > category: ${EPIC_CATEGORIES.join(', ')}`],
@@ -427,7 +464,7 @@ export function downloadPractiTrackTemplate() {
     ['', 'Jornada de desarrollo', '1', '09:00', '13:00', '30', 'remoto', '2026-01-05', '2026-03-31'],
     [],
     ['Bitácora', ...IMPORT_SECTIONS[5].fields],
-    ['', '2026-01-06', '4', 'Modelado de entidades', 'Desarrollo', 'no', 'Diseñar esquema inicial', 'Crear tabla users'],
+    ['', '2026-01-06', '4', 'Modelado de entidades', 'Desarrollo', 'no', '09:00', '13:30', '30', 'Crear tabla users; Configurar API', '', ''],
     [],
     ['Disponibilidad', ...IMPORT_SECTIONS[6].fields],
     ['', '2026-01-05', '2026-03-31', '20', 'Práctica laboral'],
@@ -436,7 +473,7 @@ export function downloadPractiTrackTemplate() {
     ['', 'Crear tabla users', '2026-01-06', '2', 'Avance inicial'],
   ])
 
-  examples['!cols'] = [{ wch: 20 }, { wch: 34 }, { wch: 22 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 22 }]
+  examples['!cols'] = Array.from({ length: 13 }, (_, i) => ({ wch: i === 0 ? 20 : i === 1 ? 34 : 22 }))
   XLSX.utils.book_append_sheet(workbook, examples, 'Ejemplos')
 
   for (const section of IMPORT_SECTIONS) {
@@ -454,5 +491,5 @@ export function downloadPractiTrackTemplate() {
     )
   }
 
-  XLSX.writeFile(workbook, 'Plantilla_PractiTrack.xlsx')
+  XLSX.writeFile(workbook, 'Plantilla_PractiTrack_Actividades_2026.xlsx')
 }
