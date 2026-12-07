@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   CalendarDays, CheckSquare, FolderOpen, GraduationCap,
-  LayoutDashboard, Settings, StickyNote, UserRound, Clock3,
+  LayoutDashboard, StickyNote, Clock3,
 } from 'lucide-react'
 import type { Profile, Practice } from '../lib/utils'
 import { supabase } from '../lib/supabase'
@@ -25,7 +25,6 @@ const SECTIONS = [
   { to: '/tareas', label: 'Tareas', icon: CheckSquare },
   { to: '/datos', label: 'Datos', icon: FolderOpen },
   { to: '/pizarra', label: 'Pizarra', icon: StickyNote },
-  { to: '/perfil', label: 'Perfil', icon: UserRound },
 ]
 
 export default function Layout({
@@ -90,18 +89,6 @@ export default function Layout({
               <Clock3 size={15} aria-hidden="true" />
               <span><strong className="text-[var(--text-primary)]">{Number(totalHours.toFixed(1))}</strong> / {requiredHours} h reales</span>
             </div>
-            <NavLink
-              to="/configuracion"
-              aria-label="Configuración"
-              title="Configuración"
-              className={({ isActive }) => [
-                'inline-flex min-h-10 items-center gap-2 rounded-lg px-2.5 text-sm transition-colors sm:px-3',
-                isActive ? 'bg-[var(--bg-subtle)] font-semibold text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]',
-              ].join(' ')}
-            >
-              <Settings size={18} aria-hidden="true" />
-              <span className="hidden lg:inline">Configuración</span>
-            </NavLink>
             <UserMenu
               profile={profile}
               onUpdateProfile={onUpdateProfile}
@@ -135,7 +122,7 @@ export default function Layout({
       </nav>
 
       <main className="w-full min-w-0 flex-1">
-        <div className="mx-auto w-full max-w-[1440px] px-4 pb-28 pt-5 sm:px-6 sm:pt-7 lg:px-8 lg:pb-10">
+        <div className="mx-auto w-full max-w-[1800px] px-4 pb-[100px] pt-5 sm:px-8 sm:pt-7 lg:px-20 xl:px-32 2xl:px-[200px]">
           <Outlet context={{
             profile, refresh, practices, activePracticeId,
             switchPractice: setActivePracticeId,
