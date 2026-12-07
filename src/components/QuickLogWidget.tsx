@@ -32,6 +32,8 @@ export default function QuickLogWidget({ activePracticeId }: { activePracticeId?
     const [form, setForm] = useState(emptyForm)
     const [taskId, setTaskId] = useState('')
     const [activityId, setActivityId] = useState('')
+    const [newActivity, setNewActivity] = useState('')
+    const [savingNotice, setSavingNotice] = useState('')
     const [tasks, setTasks] = useState<TaskOption[]>([])
     const [activities, setActivities] = useState<ActivityOption[]>([])
     const [requestedTaskId, setRequestedTaskId] = useState('')
@@ -106,6 +108,11 @@ export default function QuickLogWidget({ activePracticeId }: { activePracticeId?
     const submit = async (e: React.FormEvent) => {
         e.preventDefault()
         setError('')
+        setSavingNotice('')
+        if (!Number.isFinite(form.hours_worked) || form.hours_worked <= 0 || form.hours_worked > 24) {
+            setError('Las horas deben ser mayores que cero y no superar 24.')
+            return
+        }
         setSaving(true)
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) {
@@ -116,9 +123,10 @@ export default function QuickLogWidget({ activePracticeId }: { activePracticeId?
     return setError('Selecciona una práctica para registrar horas.')
 }
 let linkedActivityId: string | null = activityId || null
-if (taskId) {
+let linkedTaskId: string | null = taskId || null
+if (linkedTaskId) {
     const { data: selected, error: taskError } = await supabase.from('tasks')
-        .select('id,activity_id').eq('id', taskId)
+        .select('id,activity_id').eq('id', linkedTaskId)
         .eq('user_id', user.id).eq('practice_id', activePracticeId)
         .is('deleted_at', null).maybeSingle()
     if (taskError || !selected) {
@@ -126,25 +134,92 @@ if (taskId) {
         return setError(taskError?.message ?? 'La tarea no pertenece a esta práctica.')
     }
     linkedActivityId = selected.activity_id ?? null
-} else if (linkedActivityId) {
+}
+// Solo crear una actividad cuando el usuario escribe expresamente su nombre.
+const title = newActivity.trim()
+if (title && !linkedActivityId) {
+    const key = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('es')
+    const { data: existing, error: checkError } = await supabase.from('activities')
+        .select('id,title').eq('user_id', user.id).eq('practice_id', activePracticeId)
+    if (checkError) {
+        setSaving(false)
+        return setError(checkError.message)
+    }
+    const match = (existing ?? []).find(row => key(row.title) === key(title))
+    if (match) {
+        const answer = window.prompt(
+            'La actividad «' + match.title + '» ya existe. Escribe: REEMPLAZAR para usar la existente, EDITAR para modificar el nombre antes de continuar u OMITIR para cancelar.',
+            'REEMPLAZAR',
+        )?.trim().toLocaleUpperCase('es')
+        if (answer === 'EDITAR') {
+            setSaving(false)
+            return setError('Edita el nombre de la nueva actividad y vuelve a guardar.')
+        }
+        if (answer !== 'REEMPLAZAR') {
+            setSaving(false)
+            return setError('Operación omitida: no se creó una actividad duplicada.')
+        }
+        linkedActivityId = match.id
+    } else {
+        const { data: created, error: creationError } = await supabase.from('activities').insert({
+            user_id: user.id,
+            practice_id: activePracticeId,
+            title,
+            activity_date: form.date,
+            status: 'active',
+        }).select('id').single()
+        if (creationError || !created) {
+            setSaving(false)
+            return setError(creationError?.message ?? 'No se pudo crear la actividad.')
+        }
+        linkedActivityId = created.id
+    }
+}
+if (!linkedActivityId && activityId) {
     const { data: activity, error: activityError } = await supabase.from('activities')
-        .select('id').eq('id', linkedActivityId)
+        .select('id').eq('id', activityId)
         .eq('user_id', user.id).eq('practice_id', activePracticeId).maybeSingle()
     if (activityError || !activity) {
         setSaving(false)
         return setError(activityError?.message ?? 'La actividad no pertenece a esta práctica.')
     }
+    linkedActivityId = activity.id
+}
+if (linkedTaskId && linkedActivityId) {
+    const { data: validTask, error: validError } = await supabase.from('tasks')
+        .select('id,activity_id').eq('id', linkedTaskId)
+        .eq('user_id', user.id).eq('practice_id', activePracticeId)
+        .is('deleted_at', null).maybeSingle()
+    if (validError || !validTask) {
+        setSaving(false)
+        return setError(validError?.message ?? 'La tarea ya no está disponible.')
+    }
+    if (validTask.activity_id && validTask.activity_id !== linkedActivityId) {
+        setSaving(false)
+        return setError('La tarea ya pertenece a otra actividad. Modifícala desde Tareas antes de registrar horas.')
+    }
+    if (!validTask.activity_id) {
+        const { data: updated, error: assignError } = await supabase.from('tasks')
+            .update({ activity_id: linkedActivityId })
+            .eq('id', linkedTaskId).eq('user_id', user.id).eq('practice_id', activePracticeId)
+            .is('activity_id', null).select('id')
+        if (assignError || !updated?.length) {
+            setSaving(false)
+            return setError(assignError?.message ?? 'No se pudo vincular la tarea con la actividad.')
+        }
+    }
 }
 const { error } = await supabase.from('work_logs').insert({
     user_id: user.id, practice_id: activePracticeId, ...form,
-    task_id: taskId || null, activity_id: linkedActivityId,
+    task_id: linkedTaskId, activity_id: linkedActivityId,
 })
-        
         setSaving(false)
         if (error) return setError(error.message)
 
         // Mantiene fecha, categoría y modalidad para registrar varias actividades seguidas
         setForm({ ...form, task_description: '', hours_worked: 1 })
+        setNewActivity('')
+        setSavingNotice(linkedActivityId ? 'Horas y actividad registradas correctamente.' : 'Horas registradas correctamente.')
         setSavedMsg(true)
         window.dispatchEvent(new Event(LOGS_CHANGED_EVENT))
     }
@@ -204,7 +279,12 @@ const { error } = await supabase.from('work_logs').insert({
                                 {activities.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
                             </select>
                         </label>
-                        <p className="text-xs text-[var(--text-secondary)]">Las horas se registran solo después de guardar este formulario.</p>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)]">Crear actividad organizativa si no existe
+                            <input className="input-base mt-1 w-full" value={newActivity} onChange={e => setNewActivity(e.target.value)}
+                                disabled={Boolean(activityId) || Boolean(taskId && tasks.find(t => t.id === taskId)?.activity_id)}
+                                placeholder="Nombre de la actividad (opcional)" />
+                        </label>
+                        <p className="text-xs text-[var(--text-secondary)]">Al guardar, la actividad aparecerá también en Tareas y Datos. Si existe un nombre igual, podrás decidir qué hacer.</p>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
@@ -262,6 +342,7 @@ const { error } = await supabase.from('work_logs').insert({
                         ))}
                     </div>
 
+                    {savingNotice && <p role="status" className="text-xs text-green-600">{savingNotice}</p>}
                     {error && (
                         <p className="text-xs text-red-500 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{error}</p>
                     )}
