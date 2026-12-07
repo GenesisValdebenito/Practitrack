@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { FileSpreadsheet, RotateCcw, Trash2, ChevronRight, CheckCircle2, ShieldAlert } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { supabase } from '../lib/supabase'
 import { LOGS_CHANGED_EVENT } from './QuickLogWidget'
@@ -35,7 +36,7 @@ export default function WorkspaceResetPanel({
   onPracticeDeleted?: () => void
 }) {
   const [busy, setBusy] = useState(false)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [activeSection, setActiveSection] = useState<'backup' | 'reset' | 'delete' | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [downloaded, setDownloaded] = useState<Backup | null>(null)
@@ -301,78 +302,131 @@ export default function WorkspaceResetPanel({
     } finally { setBusy(false) }
   }
 
-  return <section className={panel}>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h3 className="text-sm font-semibold">Respaldo y recuperación</h3>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">Una copia de seguridad protege los datos antes de cualquier eliminación.</p>
-      </div>
-      <button type="button" className="btn-ghost min-h-11 border border-[var(--border-soft)]"
-        aria-expanded={advancedOpen} aria-controls="practice-safety-controls" onClick={() => setAdvancedOpen(value => !value)}>
-        {advancedOpen ? 'Cerrar opciones' : 'Abrir opciones'}
+  const backupReady = Boolean(
+    downloaded && verified && downloaded.backup_id === verified.backup_id &&
+    JSON.stringify(downloaded.tables) === JSON.stringify(verified.tables)
+  )
+  const sectionButton = (key: 'backup' | 'reset' | 'delete') =>
+    () => setActiveSection(previous => previous === key ? null : key)
+
+  return <section className={panel + ' space-y-4'}>
+    <div>
+      <h3 className="text-base font-semibold text-[var(--text-primary)]">Seguridad de la práctica</h3>
+      <p className="mt-1 text-sm text-[var(--text-secondary)]">
+        Selecciona una opción. Ninguna acción elimina datos sin tu confirmación.
+      </p>
+    </div>
+
+    <div className="divide-y divide-[var(--border-soft)] overflow-hidden rounded-xl border border-[var(--border-soft)]">
+      <button type="button" className="flex min-h-20 w-full items-center gap-3 px-4 py-3 text-left hover:bg-[var(--bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
+        onClick={sectionButton('backup')} aria-expanded={activeSection === 'backup'}>
+        <FileSpreadsheet size={20} className="shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">Copia de seguridad</span>
+          <span className="mt-1 block text-xs text-[var(--text-secondary)]">Descargar, verificar o recuperar tus registros.</span>
+        </span>
+        {backupReady && <CheckCircle2 size={16} className="shrink-0 text-green-600" aria-label="Respaldo verificado" />}
+        <ChevronRight size={17} className={'shrink-0 transition-transform ' + (activeSection === 'backup' ? 'rotate-90' : '')} />
       </button>
-    </div>
-    {advancedOpen && <div id="practice-safety-controls" className="mt-4 space-y-4 border-t border-[var(--border-soft)] pt-4">
-    <div className="flex flex-wrap items-center gap-3">
-      <button type="button" className="btn-primary" disabled={busy || !activePracticeId} onClick={() => void download()}>
-        1. Descargar respaldo Excel
-      </button>
-      <label className="cursor-pointer rounded-lg border border-[var(--border-soft)] px-3 py-2.5 text-sm">
-        2. Comprobar o importar respaldo
-        <input className="sr-only" type="file" accept=".xlsx" onChange={event => {
-          const file = event.target.files?.[0]
-          if (file) void verifyUpload(file)
-          event.currentTarget.value = ''
-        }} />
-      </label>
-    </div>
-    {verified && <p className="text-sm text-[var(--text-secondary)]">
-      Archivo verificado: {verified.practice_name}, {Object.values(verified.counts).reduce((a,b) => a+b,0)} registros.
-    </p>}
-    <div className="grid gap-3 sm:grid-cols-2">
-      <label className="text-sm">3. Escribe el nombre de la práctica
-        <input className="input-base mt-1 w-full" value={confirmation}
-          onChange={event => setConfirmation(event.target.value)} placeholder={name || 'Nombre de la práctica'} />
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
-        Confirmo que guardé el archivo y que quiero borrar el contenido de la práctica.
-      </label>
-    </div>
-    <div className="flex flex-wrap gap-2">
-      <button type="button" disabled={!canReset || resetFinished} onClick={() => void reset()}
-        className="rounded-lg border border-red-500/50 px-4 py-2.5 text-sm font-semibold text-red-600 disabled:cursor-not-allowed disabled:opacity-40">
-        Restablecer práctica
-      </button>
-      <button type="button" disabled={!verified || busy} className="btn-ghost border border-[var(--border-soft)]"
-        onClick={() => void restore()}>Restaurar desde respaldo Excel</button>
-    </div>
-    {allowDelete && (
-      <div className="mt-5 space-y-3 rounded-xl border border-red-500/30 p-4">
-        <h3 className="text-sm font-semibold text-red-600">Eliminar práctica definitivamente</h3>
-        <p className="text-xs text-[var(--text-secondary)]">
-          A diferencia de restablecer, esta opción elimina también la ficha de la práctica.
-          Requiere el respaldo Excel descargado y verificado. El archivo no recrea automáticamente
-          una práctica eliminada, por lo que debes conservarlo y solicitar una recuperación asistida si fuese necesaria.
+      {activeSection === 'backup' && <div className="space-y-4 border-t border-[var(--border-soft)] bg-[var(--bg-subtle)]/20 p-4">
+        <p className="text-sm text-[var(--text-secondary)]">
+          Primero descarga una copia Excel. Para comprobarla, vuelve a seleccionar el archivo que guardaste.
         </p>
-        <label className="block text-sm">Escribe de nuevo el nombre de la práctica para eliminarla
-          <input className="input-base mt-1 w-full" value={deleteConfirmation}
-            onChange={event => setDeleteConfirmation(event.target.value)}
-            placeholder={name || 'Nombre exacto'} />
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn-primary min-h-11" disabled={busy || !activePracticeId}
+            onClick={() => void download()}>Descargar copia Excel</button>
+          <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[var(--border-soft)] px-3 py-2 text-sm hover:bg-[var(--bg-subtle)] focus-within:outline focus-within:outline-2 focus-within:outline-brand-600">
+            Seleccionar Excel para verificar
+            <input className="sr-only" type="file" accept=".xlsx" disabled={busy} onChange={event => {
+              const file = event.target.files?.[0]
+              if (file) void verifyUpload(file)
+              event.currentTarget.value = ''
+            }} />
+          </label>
+        </div>
+        {verified && <div className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
+          <CheckCircle2 size={17} className="text-green-600" />
+          Archivo leído: {verified.practice_name} · {Object.values(verified.counts).reduce((a, b) => a + b, 0)} registros.
+        </div>}
+        <div className="border-t border-[var(--border-soft)] pt-3">
+          <h4 className="text-sm font-semibold">Recuperar datos</h4>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            Solo se pueden restaurar registros en la misma práctica cuando el espacio esté vacío.
+          </p>
+          <button type="button" className="btn-ghost mt-3 min-h-11 border border-[var(--border-soft)]"
+            disabled={!verified || busy} onClick={() => void restore()}>Restaurar desde Excel verificado</button>
+        </div>
+      </div>}
+
+      <button type="button" className="flex min-h-20 w-full items-center gap-3 px-4 py-3 text-left hover:bg-[var(--bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
+        onClick={sectionButton('reset')} aria-expanded={activeSection === 'reset'}>
+        <RotateCcw size={20} className="shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">Reiniciar práctica</span>
+          <span className="mt-1 block text-xs text-[var(--text-secondary)]">Vaciar los registros y mantener la ficha de la práctica.</span>
+        </span>
+        <ChevronRight size={17} className={'shrink-0 transition-transform ' + (activeSection === 'reset' ? 'rotate-90' : '')} />
+      </button>
+      {activeSection === 'reset' && <div className="space-y-4 border-t border-[var(--border-soft)] p-4">
+        <div className="flex items-start gap-2 text-sm text-[var(--text-secondary)]">
+          <ShieldAlert size={17} className="mt-0.5 shrink-0" />
+          <p>Se borrarán los registros de esta práctica. Podrás recuperarlos desde un respaldo Excel verificado.</p>
+        </div>
+        {!backupReady && <p className="rounded-lg bg-[var(--bg-subtle)] p-3 text-sm text-[var(--text-secondary)]">
+          Antes de continuar, abre <strong>Copia de seguridad</strong>, descarga un Excel nuevo y vuelve a cargar ese mismo archivo para comprobarlo.
+        </p>}
+        <label className="block text-sm font-medium">Escribe el nombre exacto de la práctica
+          <input className="input-base mt-1 w-full" value={confirmation}
+            onChange={event => setConfirmation(event.target.value)} placeholder={name || 'Nombre de la práctica'} />
         </label>
-        <button type="button" disabled={!canReset || resetFinished || deleteConfirmation !== name}
-          onClick={() => void deletePractice()}
-          className="min-h-11 rounded-lg border border-red-500/60 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40">
-          Eliminar esta práctica
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
+          <span>Confirmo que he guardado una copia Excel de esta práctica.</span>
+        </label>
+        <button type="button" disabled={!canReset || resetFinished} onClick={() => void reset()}
+          className="min-h-11 rounded-lg border border-red-500/50 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40">
+          Reiniciar esta práctica
         </button>
-      </div>
-    )}
+      </div>}
+
+      {allowDelete && <>
+        <button type="button" className="flex min-h-20 w-full items-center gap-3 px-4 py-3 text-left hover:bg-[var(--bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
+          onClick={sectionButton('delete')} aria-expanded={activeSection === 'delete'}>
+          <Trash2 size={20} className="shrink-0 text-red-600" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">Eliminar práctica</span>
+            <span className="mt-1 block text-xs text-[var(--text-secondary)]">Eliminar definitivamente esta práctica y sus registros.</span>
+          </span>
+          <ChevronRight size={17} className={'shrink-0 transition-transform ' + (activeSection === 'delete' ? 'rotate-90' : '')} />
+        </button>
+        {activeSection === 'delete' && <div className="space-y-4 border-t border-[var(--border-soft)] p-4">
+          <p className="text-sm text-[var(--text-secondary)]">
+            Se eliminarán tanto la ficha de la práctica como su información. La copia Excel no puede recrear automáticamente una práctica eliminada.
+          </p>
+          {!backupReady && <p className="rounded-lg bg-[var(--bg-subtle)] p-3 text-sm text-[var(--text-secondary)]">
+            Antes de eliminar, descarga y verifica una copia nueva desde <strong>Copia de seguridad</strong>.
+          </p>}
+          <label className="block text-sm font-medium">Escribe el nombre exacto para eliminarla
+            <input className="input-base mt-1 w-full" value={deleteConfirmation}
+              onChange={event => setDeleteConfirmation(event.target.value)} placeholder={name || 'Nombre exacto'} />
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
+            <span>Confirmo que he guardado el respaldo y que deseo eliminar la práctica.</span>
+          </label>
+          <button type="button" disabled={!canReset || resetFinished || deleteConfirmation !== name}
+            onClick={() => void deletePractice()}
+            className="min-h-11 rounded-lg border border-red-500/60 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40">
+            Eliminar definitivamente
+          </button>
+        </div>}
+      </>}
+    </div>
+
     {notice && <p role="status" className="text-sm text-green-600">{notice}</p>}
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     <p className="text-xs text-[var(--text-secondary)]">
-      Las imágenes externas de Pizarra no se incluyen; cuando existan, el restablecimiento se bloquea.
-      La recuperación solo se admite para la misma cuenta y práctica.
+      La copia Excel no incluye los archivos externos de imágenes de Pizarra. Si hay imágenes, se impide reiniciar o eliminar.
     </p>
-    </div>}
   </section>
 }
