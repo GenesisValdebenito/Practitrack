@@ -610,6 +610,7 @@ export default function Layout({
                                     refresh,
                                     practices,
                                     activePracticeId,
+                                    switchPractice: setActivePracticeId,
                                 }}
                             />
                         </div>

@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, ChevronRight, GraduationCap, ShieldAlert, Building2, BriefcaseBusiness } from 'lucide-react'
+import { ChevronRight, GraduationCap, ShieldAlert, Building2, BriefcaseBusiness } from 'lucide-react'
 import WorkspaceResetPanel from '../components/WorkspaceResetPanel'
 import { useOutletContext } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -77,11 +77,13 @@ export default function ProfilePage() {
         practices = [],
         activePracticeId,
         refresh,
+        switchPractice,
     } = useOutletContext<{
         profile: Profile
         practices: Practice[]
         activePracticeId: string
         refresh: () => void
+        switchPractice?: (id: string) => void
     }>()
 
     const [managedPracticeId, setManagedPracticeId] = useState(activePracticeId)
@@ -257,9 +259,10 @@ export default function ProfilePage() {
                         Consulta las prácticas asociadas a tu cuenta, edita sus datos y administra cada espacio por separado.
                     </p>
                 </div>
-                <Link to="/seleccionar-practica" className="btn-ghost border border-[var(--border-soft)]">
-                    Administrar selección <ChevronRight size={16} className="inline" />
-                </Link>
+                <button type="button" className="btn-ghost border border-[var(--border-soft)]"
+                    onClick={() => setManagedPracticeId(activePracticeId)}>
+                    Ver práctica en uso <ChevronRight size={16} className="inline" />
+                </button>
             </header>
 
             {error && (
@@ -348,9 +351,15 @@ export default function ProfilePage() {
                         <h2 className="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
                             Datos de la práctica seleccionada
                         </h2>
-                        <span className="text-xs bg-[var(--bg-subtle)] px-2 py-1 rounded border border-[var(--border-strong)]">
-                            {activePractice?.name || 'Ninguna'}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs bg-[var(--bg-subtle)] px-2 py-1 rounded border border-[var(--border-strong)]">
+                                {activePractice?.name || 'Ninguna'}
+                            </span>
+                            {activePractice && activePractice.id !== activePracticeId && switchPractice && (
+                                <button type="button" className="btn-ghost border border-[var(--border-soft)] text-xs"
+                                    onClick={() => switchPractice(activePractice.id)}>Usar esta práctica</button>
+                            )}
+                        </div>
                     </div>
 
                     {!activePractice ? (
