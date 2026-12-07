@@ -223,8 +223,8 @@ export function validateRow(row: ImportRow): string[] {
 
   if (row.sheet === 'Bitácora') {
     const hours = Number((row.values.horas ?? '').replace(',', '.'))
-    if (Number.isFinite(hours) && hours <= 0) {
-      errors.push('Las horas deben ser mayores que cero')
+    if (Number.isFinite(hours) && (hours <= 0 || hours > 24)) {
+      errors.push('Las horas deben ser mayores que cero y no superar 24')
     }
   }
 
@@ -459,6 +459,7 @@ export function downloadPractiTrackTemplate() {
     [],
     ['Tareas', ...IMPORT_SECTIONS[3].fields],
     ['', 'Crear tabla users', 'todo', '2026-01-06', '4', 'Backend', 'no', 'Diseñar esquema inicial'],
+    ['', 'Configurar API', 'doing', '2026-01-07', '3', 'Backend', 'no', ''],
     [],
     ['Horario', ...IMPORT_SECTIONS[4].fields],
     ['', 'Jornada de desarrollo', '1', '09:00', '13:00', '30', 'remoto', '2026-01-05', '2026-03-31'],
