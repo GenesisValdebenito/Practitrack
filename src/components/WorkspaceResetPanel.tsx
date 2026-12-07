@@ -447,7 +447,7 @@ export default function WorkspaceResetPanel({
             <p className="font-medium">Copia de seguridad opcional</p>
             <p className="text-[var(--text-secondary)]">Puedes eliminar sin volver a subir el Excel, pero no podrás recuperar esta práctica automáticamente.</p>
             <button type="button" onClick={openBackup} className="btn-ghost min-h-10 border border-[var(--border-soft)]">Descargar copia recomendada</button>
-          </div>
+          </div>}
           <label className="block text-sm font-medium">Escribe el nombre exacto para eliminarla
             <input className="input-base mt-1 w-full" value={deleteConfirmation}
               onChange={event => setDeleteConfirmation(event.target.value)} placeholder={name || 'Nombre exacto'} />
